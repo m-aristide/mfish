@@ -36,6 +36,17 @@ public class CommandeService {
     }
 
     /**
+     * Cree une commande complete (date et heure de livraison) sans frais de livraison.
+     */
+    public Commande creer(Client client, List<LigneCommande> lignes,
+                          ModePaiement modePaiement, SourceCommande source,
+                          LocalDate dateLivraisonSouhaitee, LocalTime heureLivraisonSouhaitee,
+                          String notes) {
+        return creer(client, lignes, modePaiement, source, dateLivraisonSouhaitee,
+                heureLivraisonSouhaitee, 0L, notes);
+    }
+
+    /**
      * Cree une commande complete (date, heure et frais de livraison) et calcule son
      * montant total : somme des lignes + frais de livraison.
      */

@@ -3,6 +3,7 @@ package com.mfish.erp.ia;
 import com.mfish.erp.connaissance.ConnaissanceService;
 import com.mfish.erp.conversation.EtatCommande;
 import com.mfish.erp.conversation.EtatCommandeJson;
+import com.mfish.erp.conversation.StatutPropositionLivraison;
 import com.mfish.erp.produit.Produit;
 import com.mfish.erp.quartier.Quartier;
 import java.time.LocalDate;
@@ -85,6 +86,14 @@ public class PromptBuilder {
                         ? "aucune"
                         : String.join(", ", etatConnu.champsManquants()))
                 .append('\n');
+        if (etatConnu.statutProposition() == StatutPropositionLivraison.PROPOSEE
+                && etatConnu.propositionAvant() != null) {
+            prompt.append("Creneaux de livraison optimises proposes au client : ")
+                    .append(etatConnu.propositionAvant())
+                    .append(" ou ").append(etatConnu.propositionApres())
+                    .append(". Insiste poliment pour l'un de ces creneaux ; si le client refuse ")
+                    .append("clairement, accepte son horaire et enregistre la commande.\n");
+        }
         return prompt.toString();
     }
 

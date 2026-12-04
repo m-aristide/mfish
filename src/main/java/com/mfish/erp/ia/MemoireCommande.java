@@ -3,6 +3,7 @@ package com.mfish.erp.ia;
 import com.mfish.erp.conversation.EtatCommande;
 import com.mfish.erp.conversation.EtatCommandeJson;
 import com.mfish.erp.conversation.LigneEtatCommande;
+import com.mfish.erp.conversation.StatutPropositionLivraison;
 import java.text.Normalizer;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -41,6 +42,14 @@ public class MemoireCommande {
     private static final List<String> MARQUEURS_SOCIAUX = List.of(
             "merci", "bonjour", "bonsoir", "salut", "au revoir", "a bientot", "a demain",
             "bonne journee", "bonne soiree", "avec plaisir");
+
+    /** Mots (isoles) valant refus d'un creneau propose. */
+    private static final List<String> MOTS_REFUS = List.of(
+            "non", "refus", "refuse", "impossible", "garde", "garder", "laisse", "laissez");
+
+    /** Expressions valant refus d'un creneau propose. */
+    private static final List<String> PHRASES_REFUS = List.of(
+            "pas possible", "pas disponible", "ne me convient", "je prefere garder");
 
     /** Emojis de politesse, verifies sur le message brut (non normalise). */
     private static final List<String> EMOJIS_POLITESSE = List.of("👍", "🙏", "❤️", "😊", "🙂", "🥰");
@@ -99,12 +108,21 @@ public class MemoireCommande {
                 lignes = fusionnerLigne(lignes, produit, ajout, quantiteExplicite);
             }
         }
+        final String quartierFinal = valeurOuConservee(extrait.quartier(), depart.quartier());
+        final LocalDate dateFinale = dateExtraite == null ? depart.dateLivraison() : dateExtraite;
+        final boolean lieuOuDateModifie = (extrait.quartier() != null && !extrait.quartier().isBlank()
+                && !extrait.quartier().trim().equals(depart.quartier()))
+                || (dateFinale != null && !dateFinale.equals(depart.dateLivraison()));
         return new EtatCommande(lignes,
-                valeurOuConservee(extrait.quartier(), depart.quartier()),
+                quartierFinal,
                 valeurOuConservee(extrait.adresse(), depart.adresse()),
-                dateExtraite == null ? depart.dateLivraison() : dateExtraite,
+                dateFinale,
                 valeurOuConservee(extrait.heureSouhaitee(), depart.heureLivraison()),
-                depart.statut());
+                depart.statut(),
+                lieuOuDateModifie ? null : depart.propositionAvant(),
+                lieuOuDateModifie ? null : depart.propositionApres(),
+                lieuOuDateModifie ? StatutPropositionLivraison.AUCUNE : depart.statutProposition(),
+                lieuOuDateModifie ? 0 : depart.relancesProposition());
     }
 
     /** Recapitulatif d'une commande deja enregistree. */
@@ -151,6 +169,18 @@ public class MemoireCommande {
             return false;
         }
         return MARQUEURS_CONFIRMATION.stream().anyMatch(normalise::contains);
+    }
+
+    /** Vrai si le client refuse clairement le creneau propose. */
+    public boolean estRefus(final String message) {
+        if (message == null || message.isBlank()) {
+            return false;
+        }
+        final String normalise = normaliser(message);
+        if (Arrays.stream(normalise.split(" ")).anyMatch(MOTS_REFUS::contains)) {
+            return true;
+        }
+        return PHRASES_REFUS.stream().anyMatch(normalise::contains);
     }
 
     /** Vrai si le message est une salutation, un remerciement ou une politesse. */
