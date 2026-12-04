@@ -29,7 +29,7 @@ public class WebSecurityConfig {
         http
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/connexion", "/app.css", "/app.js", "/vendor/**",
-                        "/erreurs/**", "/error", "/favicon.ico").permitAll()
+                        "/erreurs/**", "/error", "/favicon.ico", "/commanderapide/**").permitAll()
                 .requestMatchers("/", "/tournee/**", "/commandes/**", "/clients/**")
                     .hasAnyRole("ADMIN", "LIVREUR")
                 .requestMatchers("/produits/**", "/quartiers/**", "/conversations/**",

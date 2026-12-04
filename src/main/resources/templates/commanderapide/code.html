@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{commanderapide.titre} + ' · mfish'">Commande rapide · mfish</title>
+    <link rel="stylesheet" th:href="@{/app.css}">
+</head>
+<body>
+<main class="enveloppe">
+    <div class="carte" style="max-width: 24rem; margin: 4rem auto;">
+        <h1 th:text="#{commanderapide.titre}">Commande rapide</h1>
+        <p th:text="#{commanderapide.codeExplication}">Saisissez le code d'accès.</p>
+        <div class="flash flash-erreur" th:if="${erreurCode}"
+             th:text="#{commanderapide.codeIncorrect}" role="status">Code incorrect.</div>
+        <form th:action="@{/commanderapide/code}" method="post">
+            <input type="hidden" th:name="${csrf.parameterName}" th:value="${csrf.token}">
+            <div class="champ">
+                <label class="etiquette" for="code" th:text="#{commanderapide.code}">Code d'accès</label>
+                <input class="saisie" type="password" id="code" name="code" autocomplete="off" required>
+            </div>
+            <button type="submit" class="bouton" th:text="#{commanderapide.validerCode}">Valider</button>
+        </form>
+    </div>
+</main>
+</body>
+</html>

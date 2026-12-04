@@ -17,6 +17,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -59,6 +60,12 @@ public class Commande extends AbstractAuditable {
     private long montantPaye;
 
     private String notes;
+
+    @Column(name = "heure_livraison_souhaitee")
+    private LocalTime heureLivraisonSouhaitee;
+
+    @Column(name = "frais_livraison", nullable = false)
+    private long fraisLivraison;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -154,6 +161,22 @@ public class Commande extends AbstractAuditable {
 
     public void setNotes(String notes) {
         this.notes = notes;
+    }
+
+    public LocalTime getHeureLivraisonSouhaitee() {
+        return heureLivraisonSouhaitee;
+    }
+
+    public void setHeureLivraisonSouhaitee(LocalTime heureLivraisonSouhaitee) {
+        this.heureLivraisonSouhaitee = heureLivraisonSouhaitee;
+    }
+
+    public long getFraisLivraison() {
+        return fraisLivraison;
+    }
+
+    public void setFraisLivraison(long fraisLivraison) {
+        this.fraisLivraison = fraisLivraison;
     }
 
     public SourceCommande getSource() {

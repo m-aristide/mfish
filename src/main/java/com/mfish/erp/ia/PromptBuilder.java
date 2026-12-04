@@ -44,19 +44,14 @@ public class PromptBuilder {
             prompt.append("- ").append(produit.getNom()).append(" : ").append(produit.getPrix()).append('\n');
         }
         if (produits.size() == 1) {
-            prompt.append("Un seul produit est disponible : ").append(produits.get(0).getNom())
-                    .append(". Ne demande JAMAIS quel produit le client veut : considere automatiquement ")
-                    .append("qu'il s'agit de ").append(produits.get(0).getNom()).append(".\n");
+            prompt.append("Un seul produit est disponible : ")
+                    .append(produits.get(0).getNom()).append(".\n");
         }
 
         prompt.append("\nQuartiers connus (a titre indicatif) :\n");
         for (final Quartier quartier : quartiers) {
             prompt.append("- ").append(quartier.getNom()).append('\n');
         }
-        prompt.append("N'utilise PAS cette liste pour rejeter un quartier : accepte tout quartier ")
-                .append("indique par le client a Yaounde, meme inconnu. Rejette uniquement une ville ")
-                .append("clairement hors de Yaounde (exemple : Douala).\n");
-
         prompt.append("\nJours de livraison : ").append(joursLivraison).append("\n");
         if (!joursLivraison.isEmpty()) {
             final LocalDate aujourdhui = joursLivraison.get(0);
@@ -67,19 +62,6 @@ public class PromptBuilder {
                     .append("« apres-demain » : ne calcule jamais une date sans cette reference.\n");
         }
         prompt.append('\n');
-
-        prompt.append("Regles strictes :\n")
-                .append("- N'invente JAMAIS la quantite : si le client n'a pas donne de quantite, ")
-                .append("renvoie quantite 0. Ne suppose jamais 1 kg.\n")
-                .append("- N'invente jamais le quartier, la date, l'heure, ni le nom du client.\n")
-                .append("- Reponds IMMEDIATEMENT et clairement a toute question directe du client ")
-                .append("(prix, total, disponibilite, livraison), meme si des informations manquent ")
-                .append("encore pour finaliser la commande. Une information manquante n'empeche jamais ")
-                .append("de repondre a une question independante.\n")
-                .append("- Detecte et extrait TOUTES les informations presentes dans le message (quantite, ")
-                .append("quartier, date, heure), ainsi que les corrections d'informations deja donnees.\n")
-                .append("- Si le client dit merci, bonjour, au revoir, bonne journee ou un emoji de ")
-                .append("politesse, reponds poliment et brievement, SANS repeter le recapitulatif.\n\n");
 
         prompt.append("Reponds UNIQUEMENT avec un objet JSON strict, sans texte autour, de cette forme :\n")
                 .append("{\"reponse\":\"texte\",\"intention\":\"commande|question|modification|annulation|autre\",")
@@ -92,12 +74,7 @@ public class PromptBuilder {
                 .append("un quartier sans adresse, mets adresse a null et complet a true. ")
                 .append("Met escalade a true si tu ne peux pas traiter la demande ou si le client reclame.");
 
-        prompt.append("\n\nMESSAGE FINAL (quand le client confirme une commande complete) :\n")
-                .append("\"Parfait {prenom si connu}, c'est transmis a notre equipe 🐟 Votre commande de ")
-                .append("{quantite} kg de silure frais ({prix} FCFA/kg) pour {date} a {heure} au ")
-                .append("{quartier} est notee. Livraison 1 000 FCFA, total {total} FCFA. L'equipe vous ")
-                .append("confirme ici meme tres vite.\"\n")
-                .append("Calcule total = quantite x prix + 1 000.\n\n");
+        prompt.append('\n');
 
         prompt.append("Etat de la commande en cours (JSON) : ")
                 .append(EtatCommandeJson.versJson(etatConnu)).append('\n');
@@ -108,12 +85,6 @@ public class PromptBuilder {
                         ? "aucune"
                         : String.join(", ", etatConnu.champsManquants()))
                 .append('\n');
-        prompt.append("Ne redemande JAMAIS une information deja presente dans cet etat. ")
-                .append("Quand le client corrige une valeur, renvoie l'objet commande complet avec la ")
-                .append("valeur corrigee. ")
-                .append("Si le client ajoute une quantite, renvoie le total cumule. ")
-                .append("Quand l'etat est complet et que le client repond par une confirmation ")
-                .append("(oui, ok, c'est bon), garde la commande complete et reponds avec le message final.");
         return prompt.toString();
     }
 

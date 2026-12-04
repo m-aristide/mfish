@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{commanderapide.titre} + ' · mfish'">Commande rapide · mfish</title>
+    <link rel="stylesheet" th:href="@{/app.css}">
+</head>
+<body>
+<main class="enveloppe">
+    <div class="titre-section">
+        <h1 th:text="#{commanderapide.titre}">Commande rapide</h1>
+    </div>
+
+    <div th:if="${flash != null}" th:class="'flash flash-' + ${flash.type}"
+         th:text="${flash.message}" role="status"></div>
+
+    <form class="carte" th:object="${formulaire}" th:action="@{/commanderapide/formulaire}" method="post">
+        <input type="hidden" th:name="${csrf.parameterName}" th:value="${csrf.token}">
+        <div th:if="${#fields.hasGlobalErrors()}" class="flash flash-erreur">
+            <span th:each="erreur : ${#fields.globalErrors()}" th:text="${erreur}">Erreur</span>
+        </div>
+
+        <h2 th:text="#{commanderapide.client}">Client</h2>
+        <div class="champ">
+            <label class="etiquette" for="clientId" th:text="#{commanderapide.clientExistant}">Client existant</label>
+            <select class="saisie" id="clientId" name="clientId">
+                <option value="" th:text="#{commanderapide.nouveauClient}">+ Nouveau client</option>
+                <option th:each="client : ${clients}" th:value="${client.id()}"
+                        th:text="${client.nom()} + ' — ' + ${client.telephone()}">Client</option>
+            </select>
+        </div>
+        <div class="champ">
+            <label class="etiquette" for="clientNom" th:text="#{client.nom}">Nom</label>
+            <input class="saisie" type="text" id="clientNom" th:field="*{clientNom}">
+        </div>
+        <div class="champ">
+            <label class="etiquette" for="clientTelephone" th:text="#{client.telephone}">Téléphone</label>
+            <input class="saisie" type="tel" id="clientTelephone" th:field="*{clientTelephone}">
+        </div>
+        <div class="champ">
+            <label class="etiquette" for="clientAdresse" th:text="#{client.adresse}">Adresse</label>
+            <input class="saisie" type="text" id="clientAdresse" th:field="*{clientAdresse}">
+        </div>
+
+        <h2 th:text="#{commanderapide.quartier}">Quartier</h2>
+        <div class="champ">
+            <label class="etiquette" for="quartierId" th:text="#{commanderapide.quartierExistant}">Quartier existant</label>
+            <select class="saisie" id="quartierId" name="quartierId">
+                <option value="" th:text="#{commanderapide.nouveauQuartier}">+ Nouveau quartier</option>
+                <option th:each="quartier : ${quartiers}" th:value="${quartier.id()}"
+                        th:text="${quartier.nom()}">Quartier</option>
+            </select>
+        </div>
+        <div class="champ">
+            <label class="etiquette" for="quartierNom" th:text="#{quartier.nom}">Nom du quartier</label>
+            <input class="saisie" type="text" id="quartierNom" th:field="*{quartierNom}">
+        </div>
+
+        <h2 th:text="#{commanderapide.commande}">Commande</h2>
+        <div class="champ">
+            <label class="etiquette" for="dateLivraison" th:text="#{commanderapide.dateLivraison}">Date de livraison</label>
+            <input class="saisie" type="date" id="dateLivraison" th:field="*{dateLivraison}" required>
+        </div>
+        <div class="champ">
+            <label class="etiquette" for="heureLivraison" th:text="#{commanderapide.heureLivraison}">Heure de livraison</label>
+            <input class="saisie" type="time" id="heureLivraison" th:field="*{heureLivraison}" required>
+        </div>
+        <div class="champ">
+            <label class="etiquette" for="quantite" th:text="#{commanderapide.quantite}">Quantité (kg)</label>
+            <input class="saisie" type="number" id="quantite" th:field="*{quantite}" min="1" step="1" required>
+        </div>
+        <div class="champ">
+            <label class="etiquette" for="prixUnitaire" th:text="#{commanderapide.prixUnitaire}">Prix unitaire (FCFA)</label>
+            <input class="saisie" type="number" id="prixUnitaire" th:field="*{prixUnitaire}" min="0" step="1">
+        </div>
+        <div class="champ">
+            <label class="etiquette" for="prixLivraison" th:text="#{commanderapide.prixLivraison}">Prix de livraison (FCFA)</label>
+            <input class="saisie" type="number" id="prixLivraison" th:field="*{prixLivraison}" min="0" step="1">
+        </div>
+
+        <button type="submit" class="bouton" th:text="#{commanderapide.enregistrer}">Enregistrer la commande</button>
+    </form>
+</main>
+</body>
+</html>
