@@ -50,6 +50,11 @@ class PromptBuilderTest {
         assertThat(prompt).startsWith(BASE);
         assertThat(prompt).doesNotContain("Tu es l'assistant commercial WhatsApp");
         assertThat(prompt).doesNotContain("Frais de livraison : 1 000 FCFA");
+        assertThat(prompt).doesNotContain("N'utilise PAS cette liste");
+        assertThat(prompt).doesNotContain("Regles strictes");
+        assertThat(prompt).doesNotContain("MESSAGE FINAL");
+        assertThat(prompt).doesNotContain("Ne redemande JAMAIS une information deja presente");
+        assertThat(prompt).doesNotContain("Ne demande JAMAIS quel produit le client veut");
     }
 
     @Test
@@ -102,7 +107,6 @@ class PromptBuilderTest {
                 .contains("\"quantite\":3")
                 .contains("3 kg de Attieke")
                 .contains("Informations encore manquantes : la date de livraison")
-                .contains("Ne redemande JAMAIS une information deja presente")
                 .doesNotContain("Informations encore manquantes : le produit");
     }
 

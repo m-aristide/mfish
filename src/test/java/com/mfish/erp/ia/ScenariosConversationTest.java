@@ -16,6 +16,7 @@ import com.mfish.erp.produit.ProduitRepository;
 import com.mfish.erp.quartier.Quartier;
 import com.mfish.erp.quartier.QuartierRepository;
 import com.mfish.erp.tournee.GeocodingPort;
+import com.mfish.erp.tournee.OptimisationLivraisonService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -60,6 +61,9 @@ class ScenariosConversationTest {
     @Mock
     private CommandeService commandeService;
 
+    @Mock
+    private OptimisationLivraisonService optimisationLivraisonService;
+
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-23T10:00:00Z"),
             ZoneId.of("Africa/Douala"));
 
@@ -76,7 +80,7 @@ class ScenariosConversationTest {
         orchestrateur = new OrchestrateurIa(llmPort, new PromptBuilder(connaissanceService),
                 new ParseurReponseIa(), new MemoireCommande(clock), new RapprochementProduits(),
                 new RapprochementQuartiers(), geocodingPort, produitRepository, quartierRepository,
-                clientRepository, commandeService, clock);
+                clientRepository, commandeService, optimisationLivraisonService, clock);
         client = new Client("Awa", "+237690000001");
     }
 

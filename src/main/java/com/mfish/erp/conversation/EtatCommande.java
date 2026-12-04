@@ -17,7 +17,11 @@ public record EtatCommande(
         String adresse,
         LocalDate dateLivraison,
         String heureLivraison,
-        StatutEtatCommande statut) {
+        StatutEtatCommande statut,
+        String propositionAvant,
+        String propositionApres,
+        StatutPropositionLivraison statutProposition,
+        int relancesProposition) {
 
     /** Libelles utilises dans les questions au client et dans le prompt. */
     public static final String CHAMP_QUANTITE = "la quantite";
@@ -29,6 +33,15 @@ public record EtatCommande(
     public EtatCommande {
         lignes = lignes == null ? List.of() : List.copyOf(lignes);
         statut = statut == null ? StatutEtatCommande.EN_COURS : statut;
+        statutProposition = statutProposition == null ? StatutPropositionLivraison.AUCUNE : statutProposition;
+    }
+
+    /** Constructeur retrocompatible : aucune proposition de creneau en cours. */
+    public EtatCommande(final List<LigneEtatCommande> lignes, final String quartier,
+                        final String adresse, final LocalDate dateLivraison,
+                        final String heureLivraison, final StatutEtatCommande statut) {
+        this(lignes, quartier, adresse, dateLivraison, heureLivraison, statut, null, null,
+                StatutPropositionLivraison.AUCUNE, 0);
     }
 
     public static EtatCommande vide() {
@@ -72,7 +85,29 @@ public record EtatCommande(
 
     public EtatCommande avecStatut(final StatutEtatCommande nouveauStatut) {
         return new EtatCommande(lignes, quartier, adresse, dateLivraison, heureLivraison,
-                nouveauStatut);
+                nouveauStatut, propositionAvant, propositionApres, statutProposition,
+                relancesProposition);
+    }
+
+    public EtatCommande avecHeureLivraison(final String heure) {
+        return new EtatCommande(lignes, quartier, adresse, dateLivraison, heure, statut,
+                propositionAvant, propositionApres, statutProposition, relancesProposition);
+    }
+
+    public EtatCommande avecProposition(final String avant, final String apres) {
+        return new EtatCommande(lignes, quartier, adresse, dateLivraison, heureLivraison, statut,
+                avant, apres, StatutPropositionLivraison.PROPOSEE, 0);
+    }
+
+    public EtatCommande avecStatutProposition(final StatutPropositionLivraison statutProposition) {
+        return new EtatCommande(lignes, quartier, adresse, dateLivraison, heureLivraison, statut,
+                propositionAvant, propositionApres, statutProposition, relancesProposition);
+    }
+
+    public EtatCommande avecRelance() {
+        return new EtatCommande(lignes, quartier, adresse, dateLivraison, heureLivraison, statut,
+                propositionAvant, propositionApres, StatutPropositionLivraison.PROPOSEE,
+                relancesProposition + 1);
     }
 
     /** Resume lisible des informations deja collectees (prompt et messages au client). */

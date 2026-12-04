@@ -78,6 +78,17 @@ public final class EtatCommandeJson {
         }
     }
 
+    static StatutPropositionLivraison analyserStatutProposition(final String valeur) {
+        if (valeur == null || valeur.isBlank()) {
+            return StatutPropositionLivraison.AUCUNE;
+        }
+        try {
+            return StatutPropositionLivraison.valueOf(valeur.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return StatutPropositionLivraison.AUCUNE;
+        }
+    }
+
     /** Representation persistee : listes de chaines, aucune dependance a un dialecte SQL. */
     public record EtatCommandeDto(
             List<LigneDto> lignes,
@@ -86,7 +97,11 @@ public final class EtatCommandeJson {
             String dateLivraison,
             String heureLivraison,
             String statut,
-            List<String> champsManquants) {
+            List<String> champsManquants,
+            String propositionAvant,
+            String propositionApres,
+            String statutProposition,
+            Integer relancesProposition) {
 
         static EtatCommandeDto depuis(final EtatCommande etat) {
             final List<LigneDto> lignes = etat.lignes().stream()
@@ -94,7 +109,9 @@ public final class EtatCommandeJson {
                     .toList();
             return new EtatCommandeDto(lignes, etat.quartier(), etat.adresse(),
                     etat.dateLivraison() == null ? null : etat.dateLivraison().toString(),
-                    etat.heureLivraison(), etat.statut().name(), etat.champsManquants());
+                    etat.heureLivraison(), etat.statut().name(), etat.champsManquants(),
+                    etat.propositionAvant(), etat.propositionApres(),
+                    etat.statutProposition().name(), etat.relancesProposition());
         }
 
         EtatCommande versEtat() {
@@ -104,7 +121,9 @@ public final class EtatCommandeJson {
                             .map(ligne -> new LigneEtatCommande(ligne.nom(), ligne.quantite()))
                             .toList();
             return new EtatCommande(lignesEtat, quartier, adresse, analyserDate(dateLivraison),
-                    heureLivraison, analyserStatut(statut));
+                    heureLivraison, analyserStatut(statut), propositionAvant, propositionApres,
+                    analyserStatutProposition(statutProposition),
+                    relancesProposition == null ? 0 : relancesProposition);
         }
     }
 

@@ -7,6 +7,8 @@ import static org.mockito.Mockito.when;
 
 import com.mfish.erp.client.Client;
 import com.mfish.erp.produit.Produit;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,6 +53,21 @@ class CommandeServiceTest {
         assertThat(commande.getMontantTotal()).isEqualTo(2L * 1000 + 3L * 500);
         assertThat(commande.getStatut()).isEqualTo(StatutCommande.A_PLANIFIER);
         assertThat(commande.getLignes()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("doit_inclure_les_frais_de_livraison_dans_le_total")
+    void doit_inclure_les_frais_de_livraison_dans_le_total() {
+        when(commandeRepository.save(any(Commande.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        final Commande commande = service.creer(client(), List.of(ligne(2500, 3)),
+                ModePaiement.ESPECES, SourceCommande.MANUEL,
+                LocalDate.of(2026, 12, 4), LocalTime.of(14, 30), 1000L, null);
+
+        assertThat(commande.getMontantTotal()).isEqualTo(3L * 2500 + 1000);
+        assertThat(commande.getFraisLivraison()).isEqualTo(1000L);
+        assertThat(commande.getHeureLivraisonSouhaitee()).isEqualTo(LocalTime.of(14, 30));
+        assertThat(commande.getDateLivraisonSouhaitee()).isEqualTo(LocalDate.of(2026, 12, 4));
     }
 
     @Test

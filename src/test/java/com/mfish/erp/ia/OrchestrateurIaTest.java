@@ -24,9 +24,11 @@ import com.mfish.erp.quartier.Quartier;
 import com.mfish.erp.quartier.QuartierRepository;
 import com.mfish.erp.tournee.Coordonnees;
 import com.mfish.erp.tournee.GeocodingPort;
+import com.mfish.erp.tournee.OptimisationLivraisonService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
@@ -64,6 +66,9 @@ class OrchestrateurIaTest {
     @Mock
     private CommandeService commandeService;
 
+    @Mock
+    private OptimisationLivraisonService optimisationLivraisonService;
+
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-01T00:00:00Z"),
             ZoneId.of("UTC"));
 
@@ -72,7 +77,7 @@ class OrchestrateurIaTest {
         return new OrchestrateurIa(llmPort, new PromptBuilder(connaissanceService),
                 new ParseurReponseIa(), new MemoireCommande(clock), new RapprochementProduits(),
                 new RapprochementQuartiers(), geocodingPort, produitRepository, quartierRepository,
-                clientRepository, commandeService, clock);
+                clientRepository, commandeService, optimisationLivraisonService, clock);
     }
 
     private Client client() {
@@ -122,7 +127,7 @@ class OrchestrateurIaTest {
         assertThat(resultat.etat().estEnregistree()).isTrue();
 
         final ArgumentCaptor<List<LigneCommande>> captor = ArgumentCaptor.forClass(List.class);
-        verify(commandeService).creer(any(), captor.capture(), any(), any(), any(), isNull());
+        verify(commandeService).creer(any(), captor.capture(), any(), any(), any(), any(), isNull());
         assertThat(captor.getValue()).hasSize(1);
         assertThat(captor.getValue().get(0).getPrixUnitaire()).isEqualTo(1000);
         assertThat(captor.getValue().get(0).getQuantite()).isEqualTo(2);
@@ -141,7 +146,7 @@ class OrchestrateurIaTest {
         assertThat(resultat.commandeCreee()).isFalse();
         assertThat(resultat.etat().estAConfirmer()).isTrue();
         assertThat(resultat.reponseAuClient()).contains("Recapitulatif");
-        verify(commandeService, never()).creer(any(), any(), any(), any(), any(), any());
+        verify(commandeService, never()).creer(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -181,7 +186,7 @@ class OrchestrateurIaTest {
                 .contains("la date de livraison")
                 .doesNotContain("le produit");
         assertThat(resultat.etat().lignes()).hasSize(1);
-        verify(commandeService, never()).creer(any(), any(), any(), any(), any(), any());
+        verify(commandeService, never()).creer(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -292,7 +297,7 @@ class OrchestrateurIaTest {
         assertThat(captor.getValue().getNom()).isEqualTo("Bastos");
         assertThat(captor.getValue().getLatitude()).isEqualTo(3.8667);
         assertThat(captor.getValue().getLongitude()).isEqualTo(11.5167);
-        verify(commandeService).creer(any(), any(), any(), any(), any(), isNull());
+        verify(commandeService).creer(any(), any(), any(), any(), any(), any(), isNull());
     }
 
     @Test
@@ -316,7 +321,7 @@ class OrchestrateurIaTest {
         verify(quartierRepository).save(captor.capture());
         assertThat(captor.getValue().getNom()).isEqualTo("QuartierFantome");
         assertThat(captor.getValue().getLatitude()).isNull();
-        verify(commandeService).creer(any(), any(), any(), any(), any(), isNull());
+        verify(commandeService).creer(any(), any(), any(), any(), any(), any(), isNull());
     }
 
     @Test
@@ -335,7 +340,7 @@ class OrchestrateurIaTest {
 
         assertThat(resultat.commandeCreee()).isTrue();
         assertThat(resultat.escalade()).isFalse();
-        verify(commandeService).creer(any(), any(), any(), any(), any(), isNull());
+        verify(commandeService).creer(any(), any(), any(), any(), any(), any(), isNull());
     }
 
     @Test
@@ -356,5 +361,22 @@ class OrchestrateurIaTest {
                 .contains("probleme technique")
                 .contains("2 kg de ProduitX")
                 .doesNotContain("enregistree");
+    }
+
+    @Test
+    @DisplayName("doit_persister_l_heure_de_livraison_choisie")
+    void doit_persister_l_heure_de_livraison_choisie() {
+        catalogue();
+        final EtatCommande memoire = new EtatCommande(
+                List.of(new LigneEtatCommande("Attieke", 2)), "Cocody", null, DATE_LIVRAISON,
+                "13h00", StatutEtatCommande.A_CONFIRMER);
+        when(llmPort.generer(anyString(), anyList())).thenReturn(commandeNull());
+
+        final ResultatIa resultat = orchestrateur().traiter(client(), memoire, List.of(), "oui");
+
+        assertThat(resultat.commandeCreee()).isTrue();
+        final ArgumentCaptor<LocalTime> captor = ArgumentCaptor.forClass(LocalTime.class);
+        verify(commandeService).creer(any(), any(), any(), any(), any(), captor.capture(), isNull());
+        assertThat(captor.getValue()).isEqualTo(LocalTime.of(13, 0));
     }
 }

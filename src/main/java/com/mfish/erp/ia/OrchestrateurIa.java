@@ -9,14 +9,22 @@ import com.mfish.erp.commande.SourceCommande;
 import com.mfish.erp.commun.AppelExterneException;
 import com.mfish.erp.conversation.EtatCommande;
 import com.mfish.erp.conversation.StatutEtatCommande;
+import com.mfish.erp.conversation.StatutPropositionLivraison;
 import com.mfish.erp.produit.Produit;
 import com.mfish.erp.produit.ProduitRepository;
 import com.mfish.erp.quartier.Quartier;
 import com.mfish.erp.quartier.QuartierRepository;
 import com.mfish.erp.tournee.Coordonnees;
+import com.mfish.erp.tournee.Creneau;
+import com.mfish.erp.tournee.FormatteurHeure;
 import com.mfish.erp.tournee.GeocodingPort;
+import com.mfish.erp.tournee.OptimisationLivraisonService;
+import com.mfish.erp.tournee.PropositionCreneaux;
+import com.mfish.erp.tournee.PropositionLivraison;
+import com.mfish.erp.tournee.ProposeurCreneauxLivraison;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,6 +63,7 @@ public class OrchestrateurIa {
     private final QuartierRepository quartierRepository;
     private final ClientRepository clientRepository;
     private final CommandeService commandeService;
+    private final OptimisationLivraisonService optimisationLivraisonService;
     private final Clock clock;
 
     public OrchestrateurIa(final LlmPort llmPort,
@@ -68,6 +77,7 @@ public class OrchestrateurIa {
                            final QuartierRepository quartierRepository,
                            final ClientRepository clientRepository,
                            final CommandeService commandeService,
+                           final OptimisationLivraisonService optimisationLivraisonService,
                            final Clock clock) {
         this.llmPort = llmPort;
         this.promptBuilder = promptBuilder;
@@ -80,6 +90,7 @@ public class OrchestrateurIa {
         this.quartierRepository = quartierRepository;
         this.clientRepository = clientRepository;
         this.commandeService = commandeService;
+        this.optimisationLivraisonService = optimisationLivraisonService;
         this.clock = clock;
     }
 
@@ -113,7 +124,7 @@ public class OrchestrateurIa {
             return new ResultatIa(MESSAGE_MODIFICATION, true, false, etat);
         }
 
-        final EtatCommande fusionne = memoire.fusionner(etat, reponse, message);
+        EtatCommande fusionne = memoire.fusionner(etat, reponse, message);
         if (intention == Intention.ANNULATION) {
             return new ResultatIa(texteOu(reponse.reponse(), "Votre commande est annulee."),
                     false, false, fusionne);
@@ -127,6 +138,39 @@ public class OrchestrateurIa {
             return new ResultatIa(texteOu(reponse.reponse(), memoire.recapitulatif(fusionne)),
                     false, false, fusionne);
         }
+
+        // === Optimisation systematique de l'heure de livraison ===
+        final PropositionCreneaux proposition = propositionDepuisEtat(fusionne);
+        if (fusionne.statutProposition() == StatutPropositionLivraison.PROPOSEE
+                && proposition != null) {
+            final Optional<Creneau> accepte = creneauAccepte(fusionne, proposition);
+            if (accepte.isPresent()) {
+                fusionne = fusionne.avecHeureLivraison(
+                                FormatteurHeure.formaterHumain(accepte.get().debut()))
+                        .avecStatutProposition(StatutPropositionLivraison.ACCEPTEE);
+            } else if (memoire.estRefus(message)) {
+                fusionne = fusionne.avecStatutProposition(StatutPropositionLivraison.REFUSEE);
+            } else if (fusionne.relancesProposition() < 1) {
+                fusionne = fusionne.avecRelance();
+                return new ResultatIa(ProposeurCreneauxLivraison.messageRelance(proposition),
+                        false, false, fusionne);
+            } else {
+                fusionne = fusionne.avecStatutProposition(StatutPropositionLivraison.REFUSEE);
+            }
+        } else if (pretePourOptimisation(fusionne)
+                && fusionne.statutProposition() == StatutPropositionLivraison.AUCUNE) {
+            final Optional<PropositionLivraison> propositionLivraison =
+                    calculerProposition(quartiers, fusionne);
+            if (propositionLivraison.isPresent()) {
+                final PropositionCreneaux creneaux = propositionLivraison.get().creneaux();
+                fusionne = fusionne.avecProposition(
+                        ProposeurCreneauxLivraison.versTexte(creneaux.avant()),
+                        ProposeurCreneauxLivraison.versTexte(creneaux.apres()));
+                return new ResultatIa(propositionLivraison.get().texteProposition(), false, false,
+                        fusionne);
+            }
+        }
+        // === Fin optimisation ===
 
         // Informations encore incompletes : on repond aux questions directes (prix, etc.) et on
         // ne demande que les informations reellement manquantes. La reponse naturelle du LLM est
@@ -157,6 +201,63 @@ public class OrchestrateurIa {
 
     private static String texteOu(final String texte, final String defaut) {
         return texte == null || texte.isBlank() ? defaut : texte;
+    }
+
+    private PropositionCreneaux propositionDepuisEtat(final EtatCommande etat) {
+        final Optional<Creneau> avant = ProposeurCreneauxLivraison.analyserCreneau(
+                etat.propositionAvant());
+        final Optional<Creneau> apres = ProposeurCreneauxLivraison.analyserCreneau(
+                etat.propositionApres());
+        if (avant.isEmpty() || apres.isEmpty()) {
+            return null;
+        }
+        return new PropositionCreneaux(avant.get(), apres.get());
+    }
+
+    private Optional<Creneau> creneauAccepte(final EtatCommande etat,
+                                             final PropositionCreneaux proposition) {
+        return FormatteurHeure.analyser(etat.heureLivraison())
+                .flatMap(heure -> ProposeurCreneauxLivraison.creneauContenant(proposition, heure));
+    }
+
+    private boolean pretePourOptimisation(final EtatCommande etat) {
+        final boolean quantiteConnue = etat.lignes().stream()
+                .anyMatch(ligne -> ligne.quantite() > 0);
+        return quantiteConnue
+                && etat.quartier() != null && !etat.quartier().isBlank()
+                && etat.dateLivraison() != null
+                && etat.heureLivraison() != null && !etat.heureLivraison().isBlank();
+    }
+
+    private Optional<PropositionLivraison> calculerProposition(final List<Quartier> quartiers,
+                                                               final EtatCommande etat) {
+        final LocalTime heure = FormatteurHeure.analyser(etat.heureLivraison()).orElse(null);
+        if (heure == null) {
+            return Optional.empty();
+        }
+        final Coordonnees point = coordonneesQuartier(etat.quartier(), quartiers).orElse(null);
+        if (point == null) {
+            return Optional.empty();
+        }
+        return optimisationLivraisonService.proposer(etat.dateLivraison(), point);
+    }
+
+    private Optional<Coordonnees> coordonneesQuartier(final String nomQuartier,
+                                                      final List<Quartier> quartiers) {
+        if (nomQuartier == null || nomQuartier.isBlank()) {
+            return Optional.empty();
+        }
+        final Optional<RapprochementQuartiers.QuartierRapproche> rapproche =
+                rapprochementQuartiers.rapprocher(nomQuartier, quartiers);
+        if (rapproche.isPresent()) {
+            final Quartier quartier = rapproche.get().quartier();
+            if (quartier.getLatitude() != null && quartier.getLongitude() != null) {
+                return Optional.of(new Coordonnees(quartier.getLatitude(),
+                        quartier.getLongitude()));
+            }
+            return geocoder(quartier.getNom());
+        }
+        return geocoder(nomQuartier);
     }
 
     private List<LocalDate> joursLivraison() {
@@ -190,8 +291,9 @@ public class OrchestrateurIa {
         final List<LigneCommande> lignes = rapproches.stream()
                 .map(r -> new LigneCommande(r.produit(), r.quantite(), r.produit().getPrix()))
                 .toList();
+        final LocalDate date = parseDate(commande.dateSouhaitee());
         commandeService.creer(client, lignes, ModePaiement.ESPECES, SourceCommande.WHATSAPP_IA,
-                parseDate(commande.dateSouhaitee()), notes);
+                date, FormatteurHeure.analyser(commande.heureSouhaitee()).orElse(null), notes);
     }
 
     /**

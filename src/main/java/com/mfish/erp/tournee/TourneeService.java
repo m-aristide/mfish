@@ -1,6 +1,5 @@
 package com.mfish.erp.tournee;
 
-import com.mfish.erp.client.Client;
 import com.mfish.erp.commande.Commande;
 import com.mfish.erp.commande.CommandeRepository;
 import com.mfish.erp.commande.CommandeService;
@@ -75,7 +74,7 @@ public class TourneeService {
      * (Re)calcule la tournee du jour.
      */
     @Transactional
-    @Scheduled(cron = "0 */10 * * * ?")
+    @Scheduled(cron = "0 */30 * * * ?")
     public Tournee calculer() {
         return calculer(LocalDate.now(clock));
     }
@@ -199,7 +198,8 @@ public class TourneeService {
     }
 
     private ArretAOptimiser toArretAOptimiser(final Commande commande) {
-        final Coordonnees coordonnees = coordonnees(commande.getClient());
+        final Coordonnees coordonnees =
+                CalculateurTrajet.coordonnees(commande.getClient()).orElse(null);
         if (coordonnees == null) {
             return null;
         }
@@ -207,19 +207,6 @@ public class TourneeService {
                 ? 0
                 : commande.getClient().getQuartier().getOrdreDefaut();
         return new ArretAOptimiser(commande.getId(), coordonnees, ordre);
-    }
-
-    private Coordonnees coordonnees(final Client client) {
-        if (client.getLatitude() != null && client.getLongitude() != null) {
-            return new Coordonnees(client.getLatitude(), client.getLongitude());
-        }
-        if (client.getQuartier() != null
-                && client.getQuartier().getLatitude() != null
-                && client.getQuartier().getLongitude() != null) {
-            return new Coordonnees(client.getQuartier().getLatitude(),
-                    client.getQuartier().getLongitude());
-        }
-        return null;
     }
 
     private Coordonnees depart(final Tournee tournee, final List<ArretAOptimiser> arrets) {

@@ -42,6 +42,13 @@ class WebSecurityIntegrationTest {
     }
 
     @Test
+    @DisplayName("la commande rapide est accessible sans authentification")
+    void commande_rapide_accessible() throws Exception {
+        mockMvc.perform(get("/commanderapide"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("connexion avec de bons identifiants redirige vers le tableau de bord")
     void connexion_reussie() throws Exception {
         mockMvc.perform(post("/connexion")
