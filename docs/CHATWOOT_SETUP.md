@@ -273,3 +273,35 @@ tail -f logs/app.log        # événements webhook / conversation / IA
 - `chatwoot/chatwoot:latest` évolue : relancer `db:chatwoot_prepare` après chaque mise à jour.
 - `SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true` est un réglage de **développement** uniquement.
 
+## 10. Reprise en main par un agent (depuis le téléphone)
+
+La conversation est suivie en base (`conversations`) avec un mode `IA` ou `HUMAIN`. Tant que le mode
+est `IA`, l'application répond automatiquement via DeepSeek. Dès qu'il passe en `HUMAIN`, l'IA
+devient muette et c'est l'agent qui répond. Trois déclencheurs basculent automatiquement la
+conversation en `HUMAIN` :
+
+1. **L'agent répond dans Chatwoot** (web ou application mobile). Chatwoot rediffuse ce message
+   sortant en webhook ; l'application le distingue de l'écho de ses propres réponses (via
+   `RegistreMessagesEmis`) et bascule la conversation en `HUMAIN`. → Pour reprendre la main, il
+   suffit de **répondre** à la conversation.
+2. **Commande enregistrée** : quand le client confirme sa commande et qu'elle est enregistrée dans
+   le backend, la conversation bascule en `HUMAIN` et reçoit l'étiquette `reprendre-main`.
+3. **Le client demande à parler à une personne** (« parler à un humain/agent/conseiller… »). La
+   demande est détectée de façon déterministe : l'IA n'est pas appelée, un message de mise en
+   relation est envoyé, et la conversation bascule en `HUMAIN` + étiquette `reprendre-main`.
+
+### 10.1 Configuration Chatwoot requise
+
+1. **Créer l'étiquette `reprendre-main`** : *Settings → Labels → Add label*. L'application pose
+   cette étiquette via l'API (`POST …/conversations/{id}/labels`) ; si elle n'existe pas dans
+   Chatwoot, l'appel échoue et l'agent ne voit pas la conversation signalée.
+2. **Compte agent** : créer l'agent (ex. `karerir426`) dans *Settings → Team* et lui donner accès
+   à la boîte WhatsApp/API utilisée par les clients.
+3. **Application mobile** : installer l'app Chatwoot (Android/iOS), se connecter avec le compte de
+   l'agent et l'URL du serveur (`https://chat.mfish.online` en production, ou l'IP LAN en local).
+4. L'agent voit les conversations étiquetées `reprendre-main` et peut répondre : sa réponse stoppe
+   l'IA et lui redonne la main (voir point 1).
+
+> Le mode de chaque conversation reste consultable et forçable depuis l'écran d'administration
+> mfish `/conversations` (boutons « Reprendre la main » / « Rendre à l'IA »).
+

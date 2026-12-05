@@ -199,14 +199,18 @@ class ScenarioCommandeTourneeE2ETest {
                 .untilAsserted(() -> assertThat(commandeRepository
                         .findByClientId(identifiantDuClient())).hasSize(1));
 
-        // E3 : la reponse de l'IA a bien ete envoyee au client (mode LOCAL du simulateur).
+        // E3 : la reponse de l'IA a bien ete envoyee au client (mode LOCAL du simulateur),
+        // puis, commande confirmee et enregistree, la conversation bascule en HUMAIN (reprise en
+        // main par un agent).
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(messageStore.messages(CONVERSATION_ID))
                         .hasSize(3));
-        assertThat(conversationRepository.findByChatwootConversationId(CONVERSATION_ID))
-                .get()
-                .extracting(Conversation::getMode)
-                .isEqualTo(ModeConversation.IA);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(conversationRepository
+                        .findByChatwootConversationId(CONVERSATION_ID))
+                        .get()
+                        .extracting(Conversation::getMode)
+                        .isEqualTo(ModeConversation.HUMAIN));
 
         // E4 : le client a ete cree et rattache au quartier reconnu.
         final Client client = clientRepository.findByTelephone(TELEPHONE).orElseThrow();

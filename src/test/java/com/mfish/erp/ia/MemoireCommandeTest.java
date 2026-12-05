@@ -190,6 +190,17 @@ class MemoireCommandeTest {
     }
 
     @Test
+    @DisplayName("doit_detecter_la_demande_explicite_de_parler_a_un_humain")
+    void doit_detecter_la_demande_explicite_de_parler_a_un_humain() {
+        assertThat(memoire.estDemandeHumain("Je veux parler a un humain")).isTrue();
+        assertThat(memoire.estDemandeHumain("Passez-moi un agent s'il vous plait")).isTrue();
+        assertThat(memoire.estDemandeHumain("je veux parler a une personne")).isTrue();
+        assertThat(memoire.estDemandeHumain("Je veux 2 kilos de silure")).isFalse();
+        assertThat(memoire.estDemandeHumain(null)).isFalse();
+        assertThat(memoire.estDemandeHumain("")).isFalse();
+    }
+
+    @Test
     @DisplayName("doit_traduire_l_etat_en_commande_exploitable")
     void doit_traduire_l_etat_en_commande_exploitable() {
         final EtatCommande etat = new EtatCommande(

@@ -9,6 +9,7 @@ import com.mfish.erp.conversation.HistoriqueConversation;
 import com.mfish.erp.conversation.MessagingPort;
 import com.mfish.erp.conversation.ModeConversation;
 import com.mfish.erp.conversation.RegistreMessagesEmis;
+import com.mfish.erp.ia.MemoireCommande;
 import com.mfish.erp.ia.OrchestrateurIa;
 import com.mfish.erp.ia.ResultatIa;
 import com.mfish.erp.whatsapp.webhook.DirectionMessage;
@@ -31,11 +32,16 @@ public class TraitementMessageService {
 
     private static final String ETIQUETTE_REPRENDRE_MAIN = "reprendre-main";
 
+    /** Message envoye au client quand il demande explicitement a parler a un humain. */
+    private static final String MESSAGE_MISE_EN_RELATION =
+            "Je vous mets en relation avec un membre de notre equipe qui va vous repondre.";
+
     private final ConversationRepository conversationRepository;
     private final ClientRepository clientRepository;
     private final OrchestrateurIa orchestrateurIa;
     private final MessagingPort messagingPort;
     private final RegistreMessagesEmis registreMessagesEmis;
+    private final MemoireCommande memoireCommande;
     private final HistoriqueConversation historiqueConversation;
     private final WhatsAppMessageRepository messageRepository;
     private final Clock clock;
@@ -53,6 +59,7 @@ public class TraitementMessageService {
                                     final OrchestrateurIa orchestrateurIa,
                                     final MessagingPort messagingPort,
                                     final RegistreMessagesEmis registreMessagesEmis,
+                                    final MemoireCommande memoireCommande,
                                     final HistoriqueConversation historiqueConversation,
                                     final WhatsAppMessageRepository messageRepository,
                                     final Clock clock) {
@@ -61,6 +68,7 @@ public class TraitementMessageService {
         this.orchestrateurIa = orchestrateurIa;
         this.messagingPort = messagingPort;
         this.registreMessagesEmis = registreMessagesEmis;
+        this.memoireCommande = memoireCommande;
         this.historiqueConversation = historiqueConversation;
         this.messageRepository = messageRepository;
         this.clock = clock;
@@ -108,20 +116,36 @@ public class TraitementMessageService {
         final String texte = payload.content() == null ? "" : payload.content();
         final String wamidEntrant = wamidEntrant(payload);
         enregistrerMessageEntrant(payload, texte);
+
+        // Demande explicite du client de parler a un humain : pas d'appel a l'IA.
+        if (memoireCommande.estDemandeHumain(texte)) {
+            messagingPort.envoyerMessage(payload.conversationId(), MESSAGE_MISE_EN_RELATION);
+            enregistrerMessageSortant(payload, MESSAGE_MISE_EN_RELATION);
+            conversation.setMode(ModeConversation.HUMAIN);
+            conversation.setDerniereActivite(clock.instant());
+            conversationRepository.save(conversation);
+            messagingPort.etiqueterConversation(payload.conversationId(), ETIQUETTE_REPRENDRE_MAIN);
+            return;
+        }
+
         final ResultatIa resultat = orchestrateurIa.traiter(client,
                 EtatCommandeJson.depuisJson(conversation.getEtatCommandeJson()),
                 historiqueConversation.charger(payload.contactPhone(), wamidEntrant),
                 texte);
         messagingPort.envoyerMessage(payload.conversationId(), resultat.reponseAuClient());
         enregistrerMessageSortant(payload, resultat.reponseAuClient());
-        if (resultat.escalade()) {
-            basculerEnHumain(payload.conversationId());
-            messagingPort.etiqueterConversation(payload.conversationId(), ETIQUETTE_REPRENDRE_MAIN);
-        }
 
+        // Escalade demandee par l'IA ou commande enregistree : un humain reprend la main.
+        final boolean repriseMain = resultat.escalade() || resultat.commandeCreee();
         conversation.setEtatCommandeJson(EtatCommandeJson.versJson(resultat.etat()));
         conversation.setDerniereActivite(clock.instant());
+        if (repriseMain) {
+            conversation.setMode(ModeConversation.HUMAIN);
+        }
         conversationRepository.save(conversation);
+        if (repriseMain) {
+            messagingPort.etiqueterConversation(payload.conversationId(), ETIQUETTE_REPRENDRE_MAIN);
+        }
     }
 
     /** Identifiant local du message entrant : les evenements Chatwoot n'ont pas de wamid. */
