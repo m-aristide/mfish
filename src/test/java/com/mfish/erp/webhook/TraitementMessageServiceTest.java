@@ -21,6 +21,7 @@ import com.mfish.erp.conversation.LigneEtatCommande;
 import com.mfish.erp.conversation.MessagingPort;
 import com.mfish.erp.conversation.ModeConversation;
 import com.mfish.erp.conversation.RegistreMessagesEmis;
+import com.mfish.erp.ia.MemoireCommande;
 import com.mfish.erp.ia.OrchestrateurIa;
 import com.mfish.erp.ia.ResultatIa;
 import com.mfish.erp.whatsapp.webhook.WhatsAppMessage;
@@ -59,9 +60,11 @@ class TraitementMessageServiceTest {
 
     private final RegistreMessagesEmis registre = new RegistreMessagesEmis(clock);
 
+    private final MemoireCommande memoireCommande = new MemoireCommande(clock);
+
     private TraitementMessageService service() {
         return new TraitementMessageService(conversationRepository, clientRepository,
-                orchestrateurIa, messagingPort, registre,
+                orchestrateurIa, messagingPort, registre, memoireCommande,
                 new HistoriqueConversation(messageRepository), messageRepository, clock);
     }
 
@@ -255,6 +258,45 @@ class TraitementMessageServiceTest {
         final ArgumentCaptor<WhatsAppMessage> captor = ArgumentCaptor.forClass(WhatsAppMessage.class);
         verify(messageRepository, times(1)).save(captor.capture());
         assertThat(captor.getValue().getWamid()).startsWith("chatwoot-out-");
+    }
+
+    @Test
+    @DisplayName("doit_basculer_en_humain_et_etiqueter_quand_la_commande_est_enregistree")
+    void doit_basculer_en_humain_et_etiqueter_quand_la_commande_est_enregistree() {
+        when(conversationRepository.findByChatwootConversationId("conv-1")).thenReturn(Optional.empty());
+        when(conversationRepository.save(any(Conversation.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        when(clientRepository.findByTelephone("+2250700000001"))
+                .thenReturn(Optional.of(new Client("Awa", "+2250700000001")));
+        when(orchestrateurIa.traiter(any(), any(), anyList(), anyString()))
+                .thenReturn(new ResultatIa("recap", false, true));
+
+        service().traiter(entrant());
+
+        final ArgumentCaptor<Conversation> captor = ArgumentCaptor.forClass(Conversation.class);
+        verify(conversationRepository, atLeastOnce()).save(captor.capture());
+        assertThat(captor.getValue().getMode()).isEqualTo(ModeConversation.HUMAIN);
+        verify(messagingPort).envoyerMessage("conv-1", "recap");
+        verify(messagingPort).etiqueterConversation("conv-1", "reprendre-main");
+    }
+
+    @Test
+    @DisplayName("doit_basculer_en_humain_sans_appeler_l_ia_sur_demande_de_parler_a_un_humain")
+    void doit_basculer_en_humain_sans_appeler_l_ia_sur_demande_de_parler_a_un_humain() {
+        when(conversationRepository.findByChatwootConversationId("conv-1")).thenReturn(Optional.empty());
+        when(conversationRepository.save(any(Conversation.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        service().traiter(new WebhookPayload("message_created", "evt-1", "incoming", false,
+                "Je veux parler a un humain", "conv-1", "contact", "+2250700000001", "Awa"));
+
+        final ArgumentCaptor<Conversation> captor = ArgumentCaptor.forClass(Conversation.class);
+        verify(conversationRepository, atLeastOnce()).save(captor.capture());
+        assertThat(captor.getValue().getMode()).isEqualTo(ModeConversation.HUMAIN);
+        verify(messagingPort).envoyerMessage("conv-1",
+                "Je vous mets en relation avec un membre de notre equipe qui va vous repondre.");
+        verify(messagingPort).etiqueterConversation("conv-1", "reprendre-main");
+        verifyNoInteractions(orchestrateurIa);
     }
 }
 

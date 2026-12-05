@@ -51,6 +51,14 @@ public class MemoireCommande {
     private static final List<String> PHRASES_REFUS = List.of(
             "pas possible", "pas disponible", "ne me convient", "je prefere garder");
 
+    /** Expressions (normalisees) valant demande explicite de parler a un humain. */
+    private static final List<String> MARQUEURS_HUMAIN = List.of(
+            "parler a un humain", "parler a un agent", "parler a une personne",
+            "parler a un responsable", "parler a un commercial", "parler a un conseiller",
+            "parler a quelqu un", "je veux un humain", "je veux un agent",
+            "un humain", "un agent", "un conseiller", "une vraie personne",
+            "un etre humain", "pas un robot");
+
     /** Emojis de politesse, verifies sur le message brut (non normalise). */
     private static final List<String> EMOJIS_POLITESSE = List.of("👍", "🙏", "❤️", "😊", "🙂", "🥰");
 
@@ -181,6 +189,15 @@ public class MemoireCommande {
             return true;
         }
         return PHRASES_REFUS.stream().anyMatch(normalise::contains);
+    }
+
+    /** Vrai si le client demande explicitement a parler a un humain (filet de securite). */
+    public boolean estDemandeHumain(final String message) {
+        if (message == null || message.isBlank()) {
+            return false;
+        }
+        final String normalise = normaliser(message);
+        return MARQUEURS_HUMAIN.stream().anyMatch(normalise::contains);
     }
 
     /** Vrai si le message est une salutation, un remerciement ou une politesse. */
