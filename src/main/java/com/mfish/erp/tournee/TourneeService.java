@@ -97,6 +97,7 @@ public class TourneeService {
                 .toList();
 
         arretRepository.deleteAllByTourneeId(tournee.getId());
+        arretRepository.flush();
 
         if (commandes.isEmpty()) {
             tournee.setStatut(StatutTournee.BROUILLON);
@@ -198,8 +199,7 @@ public class TourneeService {
     }
 
     private ArretAOptimiser toArretAOptimiser(final Commande commande) {
-        final Coordonnees coordonnees =
-                CalculateurTrajet.coordonnees(commande.getClient()).orElse(null);
+        final Coordonnees coordonnees = CalculateurTrajet.coordonnees(commande.getClient()).orElse(null);
         if (coordonnees == null) {
             return null;
         }
