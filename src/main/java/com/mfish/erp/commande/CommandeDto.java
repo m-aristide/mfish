@@ -1,6 +1,7 @@
 package com.mfish.erp.commande;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -12,6 +13,7 @@ public record CommandeDto(
         UUID clientId,
         StatutCommande statut,
         LocalDate dateLivraisonSouhaitee,
+        LocalTime heureLivraisonSouhaitee,
         long montantTotal,
         ModePaiement modePaiement,
         StatutPaiement statutPaiement,
@@ -26,6 +28,7 @@ public record CommandeDto(
                 commande.getClient().getId(),
                 commande.getStatut(),
                 commande.getDateLivraisonSouhaitee(),
+                commande.getHeureLivraisonSouhaitee(),
                 commande.getMontantTotal(),
                 commande.getModePaiement(),
                 commande.getStatutPaiement(),

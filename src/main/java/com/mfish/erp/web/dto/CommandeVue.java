@@ -1,6 +1,7 @@
 package com.mfish.erp.web.dto;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -14,6 +15,7 @@ public record CommandeVue(
         String quartierNom,
         String statut,
         LocalDate date,
+        LocalTime heureLivraison,
         String modePaiement,
         String statutPaiement,
         long montantTotal,

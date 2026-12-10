@@ -112,7 +112,7 @@ class CommandeWebControllerTest {
         final UUID id = UUID.randomUUID();
         given(commandeApplicationService.trouver(eq(id)))
                 .willReturn(new com.mfish.erp.commande.CommandeDto(id, UUID.randomUUID(),
-                        com.mfish.erp.commande.StatutCommande.A_PLANIFIER, null, 0,
+                        com.mfish.erp.commande.StatutCommande.A_PLANIFIER, null, null, 0,
                         com.mfish.erp.commande.ModePaiement.ESPECES,
                         com.mfish.erp.commande.StatutPaiement.NON_PAYE, 0, null,
                         com.mfish.erp.commande.SourceCommande.MANUEL, List.of()));

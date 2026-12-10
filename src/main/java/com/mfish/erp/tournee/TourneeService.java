@@ -120,10 +120,7 @@ public class TourneeService {
             plan = List.of();
         } else {
             final Coordonnees depart = depart(tournee, arrets);
-            final LocalTime heureDepart = tournee.getHeureDepart() == null
-                    ? LocalTime.of(8, 0)
-                    : tournee.getHeureDepart();
-            plan = optimiser(new TourneeRoutingInput(depart, heureDepart, arrets));
+            plan = optimiserParPlages(tournee, depart, arrets);
         }
 
         final Map<UUID, Commande> commandesParId = commandes.stream()
@@ -206,7 +203,40 @@ public class TourneeService {
         final int ordre = commande.getClient().getQuartier() == null
                 ? 0
                 : commande.getClient().getQuartier().getOrdreDefaut();
-        return new ArretAOptimiser(commande.getId(), coordonnees, ordre);
+        return new ArretAOptimiser(commande.getId(), coordonnees, ordre,
+                commande.getHeureLivraisonSouhaitee());
+    }
+
+    /**
+     * Optimise la tournee en regroupant les arrets par plage horaire (matin, apres-midi, soir) :
+     * une livraison du matin n'est jamais melangee avec une livraison de l'apres-midi. Chaque
+     * plage est optimisee separement puis concatenee dans l'ordre chronologique.
+     */
+    private List<ArretPlanifie> optimiserParPlages(final Tournee tournee,
+                                                   final Coordonnees depart,
+                                                   final List<ArretAOptimiser> arrets) {
+        final LocalTime heureDepartParDefaut = tournee.getHeureDepart() == null
+                ? LocalTime.of(8, 0)
+                : tournee.getHeureDepart();
+        final List<ArretPlanifie> plan = new ArrayList<>();
+        for (final PlageLivraison plage : PlageLivraison.values()) {
+            final List<ArretAOptimiser> arretsPlage = arrets.stream()
+                    .filter(arret -> PlageLivraison.de(arret.heureSouhaitee()) == plage)
+                    .toList();
+            if (arretsPlage.isEmpty()) {
+                continue;
+            }
+            final LocalTime heureDepart = plage == PlageLivraison.MATIN
+                    ? heureDepartParDefaut
+                    : plage.debut();
+            final List<ArretPlanifie> optimises = optimiser(
+                    new TourneeRoutingInput(depart, heureDepart, arretsPlage));
+            for (final ArretPlanifie optimise : optimises.stream()
+                    .sorted(Comparator.comparingInt(ArretPlanifie::position)).toList()) {
+                plan.add(new ArretPlanifie(optimise.commandeId(), plan.size(), optimise.heureArrivee()));
+            }
+        }
+        return plan;
     }
 
     private Coordonnees depart(final Tournee tournee, final List<ArretAOptimiser> arrets) {

@@ -28,9 +28,9 @@ class OptimisationLocaleTest {
     void doit_respecter_l_ordre_par_defaut_des_quartiers() {
         final var input = new TourneeRoutingInput(new Coordonnees(5.32, -4.01), LocalTime.of(8, 0),
                 List.of(
-                        new ArretAOptimiser(U1, new Coordonnees(5.35, -3.98), 2),
-                        new ArretAOptimiser(U2, new Coordonnees(5.34, -3.99), 0),
-                        new ArretAOptimiser(U3, new Coordonnees(5.33, -3.97), 1)));
+                        new ArretAOptimiser(U1, new Coordonnees(5.35, -3.98), 2, null),
+                        new ArretAOptimiser(U2, new Coordonnees(5.34, -3.99), 0, null),
+                        new ArretAOptimiser(U3, new Coordonnees(5.33, -3.97), 1, null)));
 
         final List<ArretPlanifie> resultat = OptimisationLocale.optimiser(input, 30, 0);
 
@@ -43,8 +43,8 @@ class OptimisationLocaleTest {
         final Coordonnees depart = new Coordonnees(5.32, -4.01);
         final var input = new TourneeRoutingInput(depart, LocalTime.of(8, 0),
                 List.of(
-                        new ArretAOptimiser(U1, new Coordonnees(5.40, -3.90), 0),
-                        new ArretAOptimiser(U2, new Coordonnees(5.33, -4.00), 0)));
+                        new ArretAOptimiser(U1, new Coordonnees(5.40, -3.90), 0, null),
+                        new ArretAOptimiser(U2, new Coordonnees(5.33, -4.00), 0, null)));
 
         final List<ArretPlanifie> resultat = OptimisationLocale.optimiser(input, 30, 0);
 
@@ -56,8 +56,8 @@ class OptimisationLocaleTest {
     void doit_calculer_les_heures_avec_duree_d_arret() {
         final var input = new TourneeRoutingInput(new Coordonnees(0, 0), LocalTime.of(8, 0),
                 List.of(
-                        new ArretAOptimiser(U1, new Coordonnees(0, 0.1), 0),
-                        new ArretAOptimiser(U2, new Coordonnees(0, 0.2), 1)));
+                        new ArretAOptimiser(U1, new Coordonnees(0, 0.1), 0, null),
+                        new ArretAOptimiser(U2, new Coordonnees(0, 0.2), 1, null)));
 
         final List<ArretPlanifie> resultat = OptimisationLocale.optimiser(input, 60, 5);
 
@@ -69,7 +69,7 @@ class OptimisationLocaleTest {
     @DisplayName("doit_rejeter_une_vitesse_non_positive")
     void doit_rejeter_une_vitesse_non_positive() {
         final var input = new TourneeRoutingInput(new Coordonnees(0, 0), LocalTime.of(8, 0),
-                List.of(new ArretAOptimiser(U1, new Coordonnees(0, 0.1), 0)));
+                List.of(new ArretAOptimiser(U1, new Coordonnees(0, 0.1), 0, null)));
 
         assertThatThrownBy(() -> OptimisationLocale.optimiser(input, 0, 5))
                 .isInstanceOf(IllegalArgumentException.class);

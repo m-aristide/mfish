@@ -6,6 +6,7 @@
                 <th th:text="#{client.nom}">Client</th>
                 <th th:text="#{client.quartier}">Quartier</th>
                 <th th:text="#{commande.date}">Date</th>
+                <th th:text="#{commande.heure}">Heure</th>
                 <th th:text="#{commande.statut}">Statut</th>
                 <th th:text="#{commande.montant}">Montant</th>
                 <th><span class="visually-hidden">Actions</span></th>
@@ -19,13 +20,14 @@
                 </td>
                 <td th:text="${commande.quartierNom()}">Quartier</td>
                 <td th:text="${commande.date() != null ? #temporals.format(commande.date(), 'dd/MM/yyyy') : ''}">Date</td>
+                <td th:text="${commande.heureLivraison() != null ? #temporals.format(commande.heureLivraison(), 'HH:mm') : ''}">Heure</td>
                 <td><span class="badge badge-neutre" th:text="#{__${commande.statut()}__}">Statut</span></td>
                 <td class="texte-important" th:text="${commande.montantTotalFormate()}">Montant</td>
                 <td><a class="bouton bouton-petit" th:href="@{/commandes/{id}(id=${commande.id()})}"
                        th:text="#{action.voir}">Voir</a></td>
             </tr>
             <tr th:if="${#lists.isEmpty(page.elements())}">
-                <td colspan="6" class="etat-vide" th:text="#{commande.aucune}">Aucune commande</td>
+                <td colspan="7" class="etat-vide" th:text="#{commande.aucune}">Aucune commande</td>
             </tr>
             </tbody>
         </table>

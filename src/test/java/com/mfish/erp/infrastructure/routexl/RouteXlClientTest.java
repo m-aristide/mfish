@@ -49,7 +49,7 @@ class RouteXlClientTest {
 
     private TourneeRoutingInput input() {
         return new TourneeRoutingInput(new Coordonnees(5.32, -4.01), LocalTime.of(8, 0),
-                List.of(new ArretAOptimiser(ID, new Coordonnees(5.35, -3.98), 0)));
+                List.of(new ArretAOptimiser(ID, new Coordonnees(5.35, -3.98), 0, null)));
     }
 
     @Test
