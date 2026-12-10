@@ -4,10 +4,14 @@ import com.mfish.erp.connaissance.ConnaissanceService;
 import com.mfish.erp.conversation.EtatCommande;
 import com.mfish.erp.conversation.EtatCommandeJson;
 import com.mfish.erp.conversation.StatutPropositionLivraison;
+import com.mfish.erp.infrastructure.routexl.RouteXlClient;
 import com.mfish.erp.produit.Produit;
 import com.mfish.erp.quartier.Quartier;
 import java.time.LocalDate;
 import java.util.List;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,6 +25,8 @@ public class PromptBuilder {
     public static final int MAX_MESSAGES_CONTEXTE = 10;
 
     private final ConnaissanceService connaissanceService;
+
+    private static final Logger LOG = LoggerFactory.getLogger(PromptBuilder.class);
 
     public PromptBuilder(final ConnaissanceService connaissanceService) {
         this.connaissanceService = connaissanceService;
@@ -43,10 +49,6 @@ public class PromptBuilder {
         prompt.append("Catalogue (nom et prix en FCFA) :\n");
         for (final Produit produit : produits) {
             prompt.append("- ").append(produit.getNom()).append(" : ").append(produit.getPrix()).append('\n');
-        }
-        if (produits.size() == 1) {
-            prompt.append("Un seul produit est disponible : ")
-                    .append(produits.get(0).getNom()).append(".\n");
         }
 
         prompt.append("\nQuartiers connus (a titre indicatif) :\n");
@@ -86,8 +88,9 @@ public class PromptBuilder {
                         ? "aucune"
                         : String.join(", ", etatConnu.champsManquants()))
                 .append('\n');
-        if (etatConnu.statutProposition() == StatutPropositionLivraison.PROPOSEE
-                && etatConnu.propositionAvant() != null) {
+        boolean hasCreneaux = etatConnu.statutProposition() == StatutPropositionLivraison.PROPOSEE && etatConnu.propositionAvant() != null;
+        LOG.info("has creneaux : {} et les creneaux sont {} ou {}", hasCreneaux, etatConnu.propositionAvant(), etatConnu.propositionApres());
+        if (hasCreneaux) {
             prompt.append("Creneaux de livraison optimises proposes au client : ")
                     .append(etatConnu.propositionAvant())
                     .append(" ou ").append(etatConnu.propositionApres())
