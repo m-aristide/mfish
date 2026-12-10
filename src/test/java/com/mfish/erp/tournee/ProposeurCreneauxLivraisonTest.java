@@ -56,12 +56,38 @@ class ProposeurCreneauxLivraisonTest {
     }
 
     @Test
-    @DisplayName("doit_formuler_un_message_d_insistance_lisible")
-    void doit_formuler_un_message_d_insistance_lisible() {
+    @DisplayName("doit_formuler_un_message_lisible_avec_les_heures_hautes")
+    void doit_formuler_un_message_lisible_avec_les_heures_hautes() {
         final PropositionCreneaux proposition = ProposeurCreneauxLivraison.proposer(
                 LocalTime.of(14, 0), 30, 30);
 
-        assertThat(ProposeurCreneauxLivraison.messageProposition(proposition))
-                .contains("13h00", "13h30", "14h30", "15h00");
+        assertThat(ProposeurCreneauxLivraison.messageProposition(proposition, LocalTime.of(14, 0)))
+                .isEqualTo("Nous pouvons vous livrer vers 13h30 ou vers 15h "
+                        + "car nous avons déjà une commande à 14h.");
+    }
+
+    @Test
+    @DisplayName("doit_arrondir_les_creneaux_a_la_demi_heure_la_plus_proche")
+    void doit_arrondir_les_creneaux_a_la_demi_heure() {
+        final PropositionCreneaux proposition = ProposeurCreneauxLivraison.proposer(
+                LocalTime.of(8, 0), 23, 30);
+
+        assertThat(proposition.avant())
+                .isEqualTo(new Creneau(LocalTime.of(7, 0), LocalTime.of(7, 30)));
+        assertThat(proposition.apres())
+                .isEqualTo(new Creneau(LocalTime.of(8, 30), LocalTime.of(9, 0)));
+        assertThat(ProposeurCreneauxLivraison.messageProposition(proposition, LocalTime.of(8, 0)))
+                .isEqualTo("Nous pouvons vous livrer vers 7h30 ou vers 9h "
+                        + "car nous avons déjà une commande à 8h.");
+    }
+
+    @Test
+    @DisplayName("doit_formuler_une_relance_lisible")
+    void doit_formuler_une_relance_lisible() {
+        final PropositionCreneaux proposition = ProposeurCreneauxLivraison.proposer(
+                LocalTime.of(8, 0), 23, 30);
+
+        assertThat(ProposeurCreneauxLivraison.messageRelance(proposition))
+                .contains("vers 7h30 ou vers 9h");
     }
 }

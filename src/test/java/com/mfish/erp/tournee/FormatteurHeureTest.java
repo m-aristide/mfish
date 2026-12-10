@@ -33,4 +33,27 @@ class FormatteurHeureTest {
         assertThat(FormatteurHeure.formaterHumain(LocalTime.of(13, 0))).isEqualTo("13h00");
         assertThat(FormatteurHeure.formaterHumain(LocalTime.of(14, 30))).isEqualTo("14h30");
     }
+
+    @Test
+    @DisplayName("doit_formater_les_heures_courtes_sans_les_minutes_nulles")
+    void doit_formater_les_heures_courtes() {
+        assertThat(FormatteurHeure.formaterHumainCourt(LocalTime.of(9, 0))).isEqualTo("9h");
+        assertThat(FormatteurHeure.formaterHumainCourt(LocalTime.of(7, 30))).isEqualTo("7h30");
+        assertThat(FormatteurHeure.formaterHumainCourt(LocalTime.of(8, 5))).isEqualTo("8h05");
+    }
+
+    @Test
+    @DisplayName("doit_arrondir_a_la_demi_heure_la_plus_proche")
+    void doit_arrondir_a_la_demi_heure() {
+        assertThat(FormatteurHeure.arrondirDemiHeure(LocalTime.of(7, 7)))
+                .isEqualTo(LocalTime.of(7, 0));
+        assertThat(FormatteurHeure.arrondirDemiHeure(LocalTime.of(7, 37)))
+                .isEqualTo(LocalTime.of(7, 30));
+        assertThat(FormatteurHeure.arrondirDemiHeure(LocalTime.of(8, 23)))
+                .isEqualTo(LocalTime.of(8, 30));
+        assertThat(FormatteurHeure.arrondirDemiHeure(LocalTime.of(8, 53)))
+                .isEqualTo(LocalTime.of(9, 0));
+        assertThat(FormatteurHeure.arrondirDemiHeure(LocalTime.of(14, 30)))
+                .isEqualTo(LocalTime.of(14, 30));
+    }
 }

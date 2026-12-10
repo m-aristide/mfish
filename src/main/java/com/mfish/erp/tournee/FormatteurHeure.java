@@ -25,6 +25,21 @@ public final class FormatteurHeure {
         return heure.getHour() + "h" + (heure.getMinute() < 10 ? "0" : "") + heure.getMinute();
     }
 
+    /** Format lisible court : {@code 9h}, {@code 7h30} (omet {@code 00} pour les heures pleines). */
+    public static String formaterHumainCourt(final LocalTime heure) {
+        return heure.getMinute() == 0 ? heure.getHour() + "h" : formaterHumain(heure);
+    }
+
+    /**
+     * Arrondit une heure a la demi-heure la plus proche (ex. 7h07 -> 7h00, 7h37 -> 7h30,
+     * 8h23 -> 8h30, 8h53 -> 9h00).
+     */
+    public static LocalTime arrondirDemiHeure(final LocalTime heure) {
+        final int totalMinutes = heure.getHour() * 60 + heure.getMinute();
+        final int arrondi = Math.round(totalMinutes / 30.0f) * 30;
+        return LocalTime.of((arrondi / 60) % 24, arrondi % 60);
+    }
+
     /**
      * Analyse une heure donnee au format court ou en toutes lettres. Retourne vide si la valeur
      * est absente ou non reconnue.
