@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,6 +43,8 @@ class TourneeServiceTest {
             UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID ID_SANS_COORDONNEES =
             UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final UUID ID_APRES_MIDI =
+            UUID.fromString("00000000-0000-0000-0000-000000000003");
 
     @Mock
     private TourneeRepository tourneeRepository;
@@ -127,6 +130,48 @@ class TourneeServiceTest {
         assertThat(arrets).allSatisfy(arret ->
                 assertThat(arret.getHeureEstimee()).isNull());
         assertThat(resultat.getStatut()).isEqualTo(StatutTournee.VALIDEE);
+    }
+
+    @Test
+    @DisplayName("doit_separer_les_livraisons_du_matin_et_de_l_apres_midi")
+    void doit_separer_les_livraisons_du_matin_et_de_l_apres_midi() {
+        final Commande matin = commande(ID_OPTIMISABLE, clientAvecCoordonnees());
+        matin.setHeureLivraisonSouhaitee(LocalTime.of(10, 0));
+        final Commande apresMidi = commande(ID_APRES_MIDI, clientAvecCoordonnees());
+        apresMidi.setHeureLivraisonSouhaitee(LocalTime.of(14, 0));
+
+        when(commandeRepository.findByDateLivraisonSouhaitee(DATE))
+                .thenReturn(List.of(apresMidi, matin));
+        when(routingPort.optimiser(any(TourneeRoutingInput.class)))
+                .thenAnswer(invocation -> {
+                    final TourneeRoutingInput input = invocation.getArgument(0);
+                    final List<ArretPlanifie> plan = new ArrayList<>();
+                    int position = 0;
+                    for (final ArretAOptimiser arret : input.arrets()) {
+                        plan.add(new ArretPlanifie(arret.commandeId(), position++,
+                                input.heureDepart().plusMinutes(10)));
+                    }
+                    return plan;
+                });
+
+        tourneeService.calculer(DATE);
+
+        final ArgumentCaptor<TourneeRoutingInput> captor =
+                ArgumentCaptor.forClass(TourneeRoutingInput.class);
+        verify(routingPort, times(2)).optimiser(captor.capture());
+        final List<TourneeRoutingInput> inputs = captor.getAllValues();
+        assertThat(inputs).hasSize(2);
+        assertThat(inputs.get(0).heureDepart()).isEqualTo(LocalTime.of(8, 0));
+        assertThat(inputs.get(0).arrets())
+                .extracting(ArretAOptimiser::commandeId)
+                .containsExactly(ID_OPTIMISABLE);
+        assertThat(inputs.get(1).heureDepart()).isEqualTo(LocalTime.of(12, 0));
+        assertThat(inputs.get(1).arrets())
+                .extracting(ArretAOptimiser::commandeId)
+                .containsExactly(ID_APRES_MIDI);
+
+        final List<ArretTournee> arrets = arretsEnregistres();
+        assertThat(arrets).extracting(ArretTournee::getCommande).containsExactly(matin, apresMidi);
     }
 
     private List<ArretTournee> arretsEnregistres() {

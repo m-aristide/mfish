@@ -46,6 +46,7 @@ public class VueMapper {
                 quartierNom,
                 "statut." + commande.statut().name(),
                 commande.dateLivraisonSouhaitee(),
+                commande.heureLivraisonSouhaitee(),
                 "paiement." + commande.modePaiement().name(),
                 "statut." + commande.statutPaiement().name(),
                 commande.montantTotal(),

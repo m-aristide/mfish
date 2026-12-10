@@ -13,6 +13,7 @@ import com.mfish.erp.produit.ProduitDto;
 import com.mfish.erp.quartier.QuartierDto;
 import com.mfish.erp.web.config.MonnaieProperties;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,8 +33,8 @@ class VueMapperTest {
         final UUID commandeId = UUID.randomUUID();
 
         final CommandeDto commande = new CommandeDto(commandeId, clientId, StatutCommande.A_PLANIFIER,
-                LocalDate.of(2026, 11, 5), 2_000, ModePaiement.ESPECES, StatutPaiement.NON_PAYE,
-                0, null, SourceCommande.MANUEL,
+                LocalDate.of(2026, 11, 5), LocalTime.of(14, 0), 2_000, ModePaiement.ESPECES,
+                StatutPaiement.NON_PAYE, 0, null, SourceCommande.MANUEL,
                 List.of(new LigneCommandeDto(UUID.randomUUID(), produitId, 2, 1_000)));
 
         final var vue = vueMapper.commandeVue(commande,
@@ -44,6 +45,7 @@ class VueMapperTest {
 
         assertThat(vue.clientNom()).isEqualTo("Awa");
         assertThat(vue.quartierNom()).isEqualTo("Cocody");
+        assertThat(vue.heureLivraison()).isEqualTo(LocalTime.of(14, 0));
         assertThat(vue.montantTotalFormate()).isEqualTo("2 000 FCFA");
         assertThat(vue.restant()).isEqualTo(2_000);
         assertThat(vue.statut()).isEqualTo("statut.A_PLANIFIER");

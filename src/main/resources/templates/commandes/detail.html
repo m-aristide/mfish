@@ -17,6 +17,8 @@
             <span th:text="${commande.quartierNom()}">Quartier</span></div>
         <div class="detail-ligne"><span class="libelle" th:text="#{commande.date}">Date</span>
             <span th:text="${commande.date() != null ? #temporals.format(commande.date(), 'dd/MM/yyyy') : ''}">Date</span></div>
+        <div class="detail-ligne"><span class="libelle" th:text="#{commande.heureLivraison}">Heure de livraison</span>
+            <span th:text="${commande.heureLivraison() != null ? #temporals.format(commande.heureLivraison(), 'HH:mm') : ''}">Heure</span></div>
         <div class="detail-ligne"><span class="libelle" th:text="#{commande.statut}">Statut</span>
             <span class="badge badge-neutre" th:text="#{__${commande.statut()}__}">Statut</span></div>
         <div class="detail-ligne"><span class="libelle" th:text="#{commande.paiement}">Paiement</span>
