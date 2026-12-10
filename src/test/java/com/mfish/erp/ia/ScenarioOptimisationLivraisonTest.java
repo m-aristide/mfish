@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.mfish.erp.client.Client;
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -94,8 +97,12 @@ class ScenarioOptimisationLivraisonTest {
     }
 
     private EtatCommande etatComplet(final String heure) {
+        return etatComplet(heure, "Ahala");
+    }
+
+    private EtatCommande etatComplet(final String heure, final String quartier) {
         return new EtatCommande(
-                List.of(new LigneEtatCommande("Poisson silure frais", 3)), "Ahala", null,
+                List.of(new LigneEtatCommande("Poisson silure frais", 3)), quartier, null,
                 DATE, heure, StatutEtatCommande.EN_COURS);
     }
 
@@ -190,5 +197,28 @@ class ScenarioOptimisationLivraisonTest {
         assertThat(relance2.etat().statutProposition())
                 .isEqualTo(StatutPropositionLivraison.REFUSEE);
         assertThat(relance2.etat().estAConfirmer()).isTrue();
+    }
+
+    @Test
+    @DisplayName("propose un creneau quand le quartier est une variante sans coordonnees")
+    void propose_creneau_quand_quartier_est_une_variante() {
+        when(quartierRepository.findByActifTrueOrderByOrdreDefautAsc()).thenReturn(List.of(
+                new Quartier("Tsinga", null, null, null, 0, true),
+                new Quartier("Chefferie Tsinga Village", null, 3.9337227, 11.5538733, 0, true),
+                new Quartier("Ancienne Foire de Tsinga", null, 3.896229, 11.4978258, 0, true)));
+        when(optimisationLivraisonService.proposer(eq(DATE), any(Coordonnees.class)))
+                .thenReturn(Optional.of(proposition()));
+        when(llmPort.generer(anyString(), anyList())).thenReturn(commandeNull());
+
+        final ResultatIa resultat = orchestrateur.traiter(client, etatComplet("18h", "Tsinga"),
+                List.of(), "livraison a 18h");
+
+        assertThat(resultat.etat().statutProposition())
+                .isEqualTo(StatutPropositionLivraison.PROPOSEE);
+        final ArgumentCaptor<Coordonnees> captor = ArgumentCaptor.forClass(Coordonnees.class);
+        verify(optimisationLivraisonService).proposer(eq(DATE), captor.capture());
+        assertThat(captor.getValue().latitude()).isEqualTo(3.9337227);
+        assertThat(captor.getValue().longitude()).isEqualTo(11.5538733);
+        verify(geocodingPort, never()).geocoder(anyString());
     }
 }
