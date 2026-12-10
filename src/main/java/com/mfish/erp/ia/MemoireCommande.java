@@ -119,7 +119,8 @@ public class MemoireCommande {
         final String quartierFinal = valeurOuConservee(extrait.quartier(), depart.quartier());
         final LocalDate dateFinale = dateExtraite == null ? depart.dateLivraison() : dateExtraite;
         final boolean lieuOuDateModifie = (extrait.quartier() != null && !extrait.quartier().isBlank()
-                && !extrait.quartier().trim().equals(depart.quartier()))
+                && !SimilariteTexte.normaliser(extrait.quartier())
+                        .equals(SimilariteTexte.normaliser(depart.quartier())))
                 || (dateFinale != null && !dateFinale.equals(depart.dateLivraison()));
         return new EtatCommande(lignes,
                 quartierFinal,

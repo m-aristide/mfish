@@ -161,6 +161,23 @@ class ScenarioOptimisationLivraisonTest {
     }
 
     @Test
+    @DisplayName("conserve_l_heure_exacte_choisie_dans_le_creneau")
+    void conserve_l_heure_exacte_choisie() {
+        final EtatCommande propose = etatComplet("16h")
+                .avecProposition("13:00-13:30", "14:30-15:00");
+        when(llmPort.generer(anyString(), anyList())).thenReturn(commandeHeure("13h20"));
+
+        final ResultatIa resultat =
+                orchestrateur.traiter(client, propose, List.of(), "je choisis 13h20");
+
+        assertThat(resultat.etat().statutProposition())
+                .isEqualTo(StatutPropositionLivraison.ACCEPTEE);
+        assertThat(resultat.etat().heureLivraison()).isEqualTo("13h20");
+        assertThat(resultat.etat().estAConfirmer()).isTrue();
+        assertThat(resultat.commandeCreee()).isFalse();
+    }
+
+    @Test
     @DisplayName("refuse_et_passe_au_recapitulatif_sans_changer_l_heure")
     void refuse_et_passe_au_recapitulatif() {
         final EtatCommande propose = etatComplet("16h")

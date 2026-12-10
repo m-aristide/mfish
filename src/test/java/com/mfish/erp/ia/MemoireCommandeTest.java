@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.mfish.erp.conversation.EtatCommande;
 import com.mfish.erp.conversation.LigneEtatCommande;
 import com.mfish.erp.conversation.StatutEtatCommande;
+import com.mfish.erp.conversation.StatutPropositionLivraison;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -229,6 +230,25 @@ class MemoireCommandeTest {
         assertThat(memoire.recapitulatifAConfirmer(etat))
                 .startsWith("Recapitulatif de votre commande")
                 .endsWith("Confirmez-vous cette commande ?");
+    }
+
+    @Test
+    @DisplayName("ne_doit_pas_reinitialiser_la_proposition_sur_une_casse_differente_du_quartier")
+    void ne_doit_pas_reinitialiser_la_proposition_sur_une_casse_differente() {
+        final EtatCommande propose = new EtatCommande(
+                List.of(new LigneEtatCommande("Attieke", 3)), "Ahala", null, DATE, "16h",
+                StatutEtatCommande.EN_COURS, "13:00-13:30", "14:30-15:00",
+                StatutPropositionLivraison.PROPOSEE, 0);
+
+        final ReponseIa reponseAvecHeure = new ReponseIa("", "commande",
+                new CommandeIa(List.of(), "ahala", null, null, "13h", false), false);
+
+        final EtatCommande etat = memoire.fusionner(propose, reponseAvecHeure, "je choisis 13h");
+
+        assertThat(etat.propositionAvant()).isEqualTo("13:00-13:30");
+        assertThat(etat.propositionApres()).isEqualTo("14:30-15:00");
+        assertThat(etat.statutProposition()).isEqualTo(StatutPropositionLivraison.PROPOSEE);
+        assertThat(etat.heureLivraison()).isEqualTo("13h");
     }
 
     @Test

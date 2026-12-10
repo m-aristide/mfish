@@ -143,10 +143,10 @@ public class OrchestrateurIa {
         final PropositionCreneaux proposition = propositionDepuisEtat(fusionne);
         if (fusionne.statutProposition() == StatutPropositionLivraison.PROPOSEE
                 && proposition != null) {
-            final Optional<Creneau> accepte = creneauAccepte(fusionne, proposition);
+            final Optional<LocalTime> accepte = heureAcceptee(fusionne, proposition);
             if (accepte.isPresent()) {
                 fusionne = fusionne.avecHeureLivraison(
-                                FormatteurHeure.formaterHumain(accepte.get().debut()))
+                                FormatteurHeure.formaterHumain(accepte.get()))
                         .avecStatutProposition(StatutPropositionLivraison.ACCEPTEE);
             } else if (memoire.estRefus(message)) {
                 fusionne = fusionne.avecStatutProposition(StatutPropositionLivraison.REFUSEE);
@@ -214,10 +214,16 @@ public class OrchestrateurIa {
         return new PropositionCreneaux(avant.get(), apres.get());
     }
 
-    private Optional<Creneau> creneauAccepte(final EtatCommande etat,
-                                             final PropositionCreneaux proposition) {
+    /**
+     * Heure exacte choisie par le client lorsqu'elle se trouve dans l'un des creneaux proposes.
+     * L'heure exacte dite par le client est conservee telle quelle (jamais remplacee par le debut
+     * du creneau), conformement a la regle metier « l'heure exacte dite par le client ».
+     */
+    private Optional<LocalTime> heureAcceptee(final EtatCommande etat,
+                                              final PropositionCreneaux proposition) {
         return FormatteurHeure.analyser(etat.heureLivraison())
-                .flatMap(heure -> ProposeurCreneauxLivraison.creneauContenant(proposition, heure));
+                .filter(heure -> ProposeurCreneauxLivraison.creneauContenant(proposition, heure)
+                        .isPresent());
     }
 
     private boolean pretePourOptimisation(final EtatCommande etat) {
