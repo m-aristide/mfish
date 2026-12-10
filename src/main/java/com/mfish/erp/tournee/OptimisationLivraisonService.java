@@ -54,7 +54,7 @@ public class OptimisationLivraisonService {
         final PropositionCreneaux creneaux = ProposeurCreneauxLivraison.proposer(
                 reference.get().heure(), trajet, DUREE_CRENEAU_MINUTES);
         return Optional.of(new PropositionLivraison(creneaux,
-                ProposeurCreneauxLivraison.messageProposition(creneaux)));
+                ProposeurCreneauxLivraison.messageProposition(creneaux, reference.get().heure())));
     }
 
     private boolean exploitable(final Commande commande) {

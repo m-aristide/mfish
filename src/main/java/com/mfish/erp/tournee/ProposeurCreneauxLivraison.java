@@ -32,10 +32,12 @@ public final class ProposeurCreneauxLivraison {
         if (dureeCreneauMinutes <= 0) {
             throw new IllegalArgumentException("La duree d'un creneau doit etre strictement positive");
         }
-        final Creneau avant = new Creneau(reference.minusMinutes(trajetMinutes + dureeCreneauMinutes),
-                reference.minusMinutes(trajetMinutes));
-        final Creneau apres = new Creneau(reference.plusMinutes(trajetMinutes),
-                reference.plusMinutes(trajetMinutes + dureeCreneauMinutes));
+        final Creneau avant = new Creneau(
+                FormatteurHeure.arrondirDemiHeure(reference.minusMinutes(trajetMinutes + dureeCreneauMinutes)),
+                FormatteurHeure.arrondirDemiHeure(reference.minusMinutes(trajetMinutes)));
+        final Creneau apres = new Creneau(
+                FormatteurHeure.arrondirDemiHeure(reference.plusMinutes(trajetMinutes)),
+                FormatteurHeure.arrondirDemiHeure(reference.plusMinutes(trajetMinutes + dureeCreneauMinutes)));
         return new PropositionCreneaux(avant, apres);
     }
 
@@ -80,27 +82,28 @@ public final class ProposeurCreneauxLivraison {
         return !heure.isBefore(creneau.debut()) && !heure.isAfter(creneau.fin());
     }
 
-    /** Message d'insistance presentant les deux creneaux au client. */
-    public static String messageProposition(final PropositionCreneaux proposition) {
-        return "Pour regrouper nos livraisons et eviter un trajet supplementaire, "
-                + "je peux vous proposer un creneau optimise : entre "
-                + FormatteurHeure.formaterHumain(proposition.avant().debut()) + " et "
-                + FormatteurHeure.formaterHumain(proposition.avant().fin())
-                + ", ou entre "
-                + FormatteurHeure.formaterHumain(proposition.apres().debut()) + " et "
-                + FormatteurHeure.formaterHumain(proposition.apres().fin())
-                + ". Quel creneau vous convient ?";
+    /**
+     * Message de proposition : deux heures simples (l'heure haute de chaque creneau, arrondie)
+     * avec le motif, sans intervalle illisible.
+     */
+    public static String messageProposition(final PropositionCreneaux proposition,
+                                            final LocalTime reference) {
+        return "Nous pouvons vous livrer vers "
+                + FormatteurHeure.formaterHumainCourt(proposition.avant().fin())
+                + " ou vers "
+                + FormatteurHeure.formaterHumainCourt(proposition.apres().fin())
+                + " car nous avons déjà une commande à "
+                + FormatteurHeure.formaterHumainCourt(FormatteurHeure.arrondirDemiHeure(reference))
+                + ".";
     }
 
     /** Message de relance unique lorsque la reponse du client est floue. */
     public static String messageRelance(final PropositionCreneaux proposition) {
-        return "Je vous recommande vraiment l'un de ces creneaux pour eviter un trajet "
-                + "supplementaire : "
-                + FormatteurHeure.formaterHumain(proposition.avant().debut()) + "-"
-                + FormatteurHeure.formaterHumain(proposition.avant().fin())
-                + " ou "
-                + FormatteurHeure.formaterHumain(proposition.apres().debut()) + "-"
-                + FormatteurHeure.formaterHumain(proposition.apres().fin())
-                + ". Si aucun ne vous convient, dites-le moi et je note votre horaire.";
+        return "Je vous recommande vraiment l'une de ces heures pour éviter un trajet "
+                + "supplémentaire : vers "
+                + FormatteurHeure.formaterHumainCourt(proposition.avant().fin())
+                + " ou vers "
+                + FormatteurHeure.formaterHumainCourt(proposition.apres().fin())
+                + ". Si aucune ne vous convient, dites-le moi et je note votre horaire.";
     }
 }

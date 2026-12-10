@@ -111,7 +111,8 @@ class ScenarioOptimisationLivraisonTest {
                 new PropositionCreneaux(
                         new Creneau(LocalTime.of(13, 0), LocalTime.of(13, 30)),
                         new Creneau(LocalTime.of(14, 30), LocalTime.of(15, 0))),
-                "Pour regrouper nos livraisons, je peux vous proposer un creneau optimise.");
+                "Nous pouvons vous livrer vers 13h30 ou vers 15h "
+                        + "car nous avons déjà une commande à 14h.");
     }
 
     private static String commandeNull() {
@@ -140,7 +141,7 @@ class ScenarioOptimisationLivraisonTest {
                 .isEqualTo(StatutPropositionLivraison.PROPOSEE);
         assertThat(resultat.etat().propositionAvant()).isEqualTo("13:00-13:30");
         assertThat(resultat.etat().propositionApres()).isEqualTo("14:30-15:00");
-        assertThat(resultat.reponseAuClient()).contains("creneau");
+        assertThat(resultat.reponseAuClient()).contains("vers 13h30").contains("commande à 14h");
     }
 
     @Test

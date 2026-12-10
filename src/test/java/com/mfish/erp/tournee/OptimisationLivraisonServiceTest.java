@@ -76,5 +76,9 @@ class OptimisationLivraisonServiceTest {
         // trajet nul (meme point) -> avant [13h30, 14h00], apres [14h00, 14h30]
         assertThat(resultat.get().creneaux().avant().debut()).isEqualTo(LocalTime.of(13, 30));
         assertThat(resultat.get().creneaux().apres().debut()).isEqualTo(LocalTime.of(14, 0));
+        assertThat(resultat.get().texteProposition())
+                .contains("vers 14h")
+                .contains("vers 14h30")
+                .contains("commande à 14h");
     }
 }
