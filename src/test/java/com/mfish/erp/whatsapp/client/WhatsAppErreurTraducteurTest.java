@@ -54,11 +54,51 @@ class WhatsAppErreurTraducteurTest {
         assertThat(traduire(999)).isInstanceOf(WhatsAppException.class);
     }
 
+    @Test
+    @DisplayName("doit_extraire_les_details_non_sensibles_d_une_erreur_meta")
+    void doit_extraire_les_details_non_sensibles() {
+        final RestClientResponseException e = reponse(400,
+                "{\"error\":{\"message\":\"re-engagement\",\"code\":131047,"
+                        + "\"error_subcode\":2494047,\"fbtrace_id\":\"AbCdEf123\"}}");
+
+        assertThat(traducteur.details(e))
+                .isEqualTo(new WhatsAppErreurTraducteur.ErreurMeta(400, 131047, 2494047,
+                        "AbCdEf123"));
+    }
+
+    @Test
+    @DisplayName("doit_retourner_des_details_vides_quand_le_corps_n_est_pas_exploitable")
+    void doit_retourner_des_details_vides_quand_le_corps_n_est_pas_exploitable() {
+        final RestClientResponseException html = reponse(502, "<html>Bad gateway</html>");
+        final RestClientResponseException vide = reponse(401, "");
+        final RestClientResponseException sansErreur = reponse(400, "{\"ok\":false}");
+
+        assertThat(traducteur.details(html))
+                .isEqualTo(new WhatsAppErreurTraducteur.ErreurMeta(502, -1, -1, null));
+        assertThat(traducteur.details(vide))
+                .isEqualTo(new WhatsAppErreurTraducteur.ErreurMeta(401, -1, -1, null));
+        assertThat(traducteur.details(sansErreur))
+                .isEqualTo(new WhatsAppErreurTraducteur.ErreurMeta(400, -1, -1, null));
+    }
+
+    @Test
+    @DisplayName("doit_tolerer_un_sous_code_et_une_trace_absents")
+    void doit_tolerer_un_sous_code_et_une_trace_absents() {
+        final RestClientResponseException e = reponse(401,
+                "{\"error\":{\"message\":\"expired\",\"code\":190}}");
+
+        assertThat(traducteur.details(e))
+                .isEqualTo(new WhatsAppErreurTraducteur.ErreurMeta(401, 190, -1, null));
+    }
+
     private WhatsAppException traduire(final int code) {
-        final String corps = "{\"error\":{\"message\":\"erreur\",\"code\":" + code + "}}";
-        final RestClientResponseException e = new RestClientResponseException(
-                "Bad Request", 400, "Bad Request", new HttpHeaders(),
+        return traducteur.traduire(reponse(400,
+                "{\"error\":{\"message\":\"erreur\",\"code\":" + code + "}}"));
+    }
+
+    private static RestClientResponseException reponse(final int statut, final String corps) {
+        return new RestClientResponseException(
+                "Bad Request", statut, "Bad Request", new HttpHeaders(),
                 corps.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
-        return traducteur.traduire(e);
     }
 }

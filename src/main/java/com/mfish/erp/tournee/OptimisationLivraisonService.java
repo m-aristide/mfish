@@ -8,6 +8,8 @@ import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class OptimisationLivraisonService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(OptimisationLivraisonService.class);
 
     /** Duree d'un creneau de livraison propose au client (minutes). */
     public static final int DUREE_CRENEAU_MINUTES = 30;
@@ -34,7 +38,8 @@ public class OptimisationLivraisonService {
      *
      * @param date         date de livraison visee
      * @param nouveauPoint coordonnees du quartier de la nouvelle livraison
-     * @return proposition, ou vide s'il n'existe aucune commande exploitable ce jour-la
+     * @return proposition, ou vide s'il n'existe aucune commande exploitable ce jour-la, ou si
+     *     les creneaux ne sont pas representables (reference proche de minuit, trajet aberrant)
      */
     public Optional<PropositionLivraison> proposer(final LocalDate date,
                                                    final Coordonnees nouveauPoint) {
@@ -51,10 +56,17 @@ public class OptimisationLivraisonService {
         }
         final long trajet = CalculateurTrajet.dureeMinutes(nouveauPoint,
                 reference.get().coordonnees());
-        final PropositionCreneaux creneaux = ProposeurCreneauxLivraison.proposer(
+        final Optional<PropositionCreneaux> creneaux = ProposeurCreneauxLivraison.proposer(
                 reference.get().heure(), trajet, DUREE_CRENEAU_MINUTES);
-        return Optional.of(new PropositionLivraison(creneaux,
-                ProposeurCreneauxLivraison.messageProposition(creneaux, reference.get().heure())));
+        if (creneaux.isEmpty()) {
+            LOG.warn("Aucun creneau optimise calculable le {} (reference a {}, trajet {} min) : "
+                    + "optimisation ignoree", date,
+                    FormatteurHeure.formaterHumainCourt(reference.get().heure()), trajet);
+            return Optional.empty();
+        }
+        return Optional.of(new PropositionLivraison(creneaux.get(),
+                ProposeurCreneauxLivraison.messageProposition(creneaux.get(),
+                        reference.get().heure())));
     }
 
     private boolean exploitable(final Commande commande) {

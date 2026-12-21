@@ -71,7 +71,20 @@ public class WhatsAppConversationService {
         this.clock = clock;
     }
 
-    @Transactional
+    /**
+     * Traite un message entrant sous verrou par telephone.
+     *
+     * <p>Volontairement <b>non transactionnel</b> :
+     * <ul>
+     *   <li>chaque ecriture (conversation, message, bascule en mode humain) est validee par son
+     *       propre commit, ce qui garantit que l'escalade en mode humain survit a une erreur
+     *       anterieure (sinon un rollback global remettrait la conversation en mode IA) ;</li>
+     *   <li>le verrou encadre l'ensemble des commits, alors qu'une transaction ouverte par le
+     *       proxy Spring se terminerait apres la liberation du verrou : un message concurrent
+     *       pouvait relire l'ancien mode et ecraser la bascule en mode humain ;</li>
+     *   <li>aucune transaction n'est tenue pendant les appels HTTP (LLM, Cloud API).</li>
+     * </ul>
+     */
     public void traiter(final MessageEntrant message) {
         final String telephone = NormaliseurTelephone.normaliser(message.telephone());
         if (telephone == null) {
@@ -125,7 +138,8 @@ public class WhatsAppConversationService {
             final String wamid = whatsAppPort.envoyerTexte(telephone, MESSAGE_OPTOUT);
             messageRepository.save(messageSortant(telephone, wamid, MESSAGE_OPTOUT, TypeMessage.TEXTE, null));
         } catch (Exception e) {
-            LOG.warn("Echec de la confirmation d'opt-out pour {}", Masquage.telephone(telephone));
+            LOG.warn("Echec de la confirmation d'opt-out pour {} : {} - {}",
+                    Masquage.telephone(telephone), e.getClass().getSimpleName(), e.getMessage());
         }
     }
 
@@ -151,17 +165,25 @@ public class WhatsAppConversationService {
                 basculerHumain(conversation);
             }
         } catch (Exception e) {
-            LOG.warn("Echec de la reponse IA, escalade pour {}", Masquage.telephone(telephone));
+            LOG.warn("Echec de la reponse IA, escalade pour {} : {} - {}",
+                    Masquage.telephone(telephone), e.getClass().getSimpleName(), e.getMessage(), e);
             metrics.incrementerEchecs();
             basculerHumain(conversation);
         }
     }
 
     private void marquerLu(final String telephone, final String wamid) {
+        if (wamid == null || wamid.isBlank()) {
+            LOG.warn("Marquage comme lu ignore pour {} : identifiant du message entrant absent",
+                    Masquage.telephone(telephone));
+            return;
+        }
         try {
             whatsAppPort.marquerLu(telephone, wamid);
         } catch (Exception e) {
-            LOG.warn("Impossible de marquer comme lu pour {}", Masquage.telephone(telephone));
+            LOG.warn("Impossible de marquer comme lu pour {} (wamid={}) : {} - {}",
+                    Masquage.telephone(telephone), wamid, e.getClass().getSimpleName(),
+                    e.getMessage());
         }
     }
 

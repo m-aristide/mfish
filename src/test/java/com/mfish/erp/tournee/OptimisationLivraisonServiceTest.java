@@ -81,4 +81,14 @@ class OptimisationLivraisonServiceTest {
                 .contains("vers 14h30")
                 .contains("commande à 14h");
     }
+
+    @Test
+    @DisplayName("doit_retourner_vide_quand_les_creneaux_traversent_minuit")
+    void doit_retourner_vide_quand_les_creneaux_traversent_minuit() {
+        final Quartier ahala = new Quartier("Ahala", null, 3.808, 11.501, 0, true);
+        when(commandeRepository.findByDateLivraisonSouhaitee(DATE)).thenReturn(List.of(
+                commande(ahala, LocalTime.of(23, 26))));
+
+        assertThat(service().proposer(DATE, new Coordonnees(3.808, 11.501))).isEmpty();
+    }
 }

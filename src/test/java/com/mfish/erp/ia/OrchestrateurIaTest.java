@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -18,6 +19,7 @@ import com.mfish.erp.connaissance.ConnaissanceService;
 import com.mfish.erp.conversation.EtatCommande;
 import com.mfish.erp.conversation.LigneEtatCommande;
 import com.mfish.erp.conversation.StatutEtatCommande;
+import com.mfish.erp.conversation.StatutPropositionLivraison;
 import com.mfish.erp.produit.Produit;
 import com.mfish.erp.produit.ProduitRepository;
 import com.mfish.erp.quartier.Quartier;
@@ -378,5 +380,41 @@ class OrchestrateurIaTest {
         final ArgumentCaptor<LocalTime> captor = ArgumentCaptor.forClass(LocalTime.class);
         verify(commandeService).creer(any(), any(), any(), any(), any(), captor.capture(), isNull());
         assertThat(captor.getValue()).isEqualTo(LocalTime.of(13, 0));
+    }
+
+    @Test
+    @DisplayName("doit_poursuivre_sans_creneau_quand_l_optimisation_echoue")
+    void doit_poursuivre_sans_creneau_quand_l_optimisation_echoue() {
+        catalogue();
+        final EtatCommande memoire = new EtatCommande(
+                List.of(new LigneEtatCommande("Attieke", 2)), "Cocody", null, DATE_LIVRAISON,
+                "13h00", StatutEtatCommande.A_CONFIRMER);
+        when(optimisationLivraisonService.proposer(eq(DATE_LIVRAISON), any(Coordonnees.class)))
+                .thenThrow(new IllegalStateException("optimisation impossible"));
+        when(llmPort.generer(anyString(), anyList())).thenReturn(commandeNull());
+
+        final ResultatIa resultat = orchestrateur().traiter(client(), memoire, List.of(), "oui");
+
+        assertThat(resultat.commandeCreee()).isTrue();
+        assertThat(resultat.escalade()).isFalse();
+        assertThat(resultat.etat().statutProposition())
+                .isEqualTo(StatutPropositionLivraison.AUCUNE);
+        verify(commandeService).creer(any(), any(), any(), any(), any(), any(), isNull());
+    }
+
+    @Test
+    @DisplayName("doit_escalader_avec_un_texte_de_repli_quand_le_llm_escalade_sans_reponse")
+    void doit_escalader_avec_un_texte_de_repli_quand_le_llm_escalade_sans_reponse() {
+        catalogue();
+        when(llmPort.generer(anyString(), anyList()))
+                .thenReturn("{\"reponse\":\"\",\"intention\":\"autre\",\"commande\":null,"
+                        + "\"escalade\":true}");
+
+        final ResultatIa resultat =
+                orchestrateur().traiter(client(), List.of(), "je veux parler a quelqu'un");
+
+        assertThat(resultat.escalade()).isTrue();
+        assertThat(resultat.commandeCreee()).isFalse();
+        assertThat(resultat.reponseAuClient()).isNotBlank();
     }
 }
