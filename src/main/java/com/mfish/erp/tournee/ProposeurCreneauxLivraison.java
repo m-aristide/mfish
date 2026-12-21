@@ -20,9 +20,15 @@ public final class ProposeurCreneauxLivraison {
     private ProposeurCreneauxLivraison() {
     }
 
-    public static PropositionCreneaux proposer(final LocalTime reference,
-                                               final long trajetMinutes,
-                                               final int dureeCreneauMinutes) {
+    /**
+     * Propose les deux creneaux, ou vide lorsqu'ils ne sont pas representables : reference
+     * proche de minuit (passage a minuit qui inverse les bornes) ou trajet incoherent
+     * (coordonnees erronees, distance aberrante). Une optimisation impossible ne doit jamais
+     * faire echouer la conversation.
+     */
+    public static Optional<PropositionCreneaux> proposer(final LocalTime reference,
+                                                         final long trajetMinutes,
+                                                         final int dureeCreneauMinutes) {
         if (reference == null) {
             throw new IllegalArgumentException("L'heure de reference est obligatoire");
         }
@@ -32,13 +38,29 @@ public final class ProposeurCreneauxLivraison {
         if (dureeCreneauMinutes <= 0) {
             throw new IllegalArgumentException("La duree d'un creneau doit etre strictement positive");
         }
-        final Creneau avant = new Creneau(
-                FormatteurHeure.arrondirDemiHeure(reference.minusMinutes(trajetMinutes + dureeCreneauMinutes)),
-                FormatteurHeure.arrondirDemiHeure(reference.minusMinutes(trajetMinutes)));
-        final Creneau apres = new Creneau(
-                FormatteurHeure.arrondirDemiHeure(reference.plusMinutes(trajetMinutes)),
-                FormatteurHeure.arrondirDemiHeure(reference.plusMinutes(trajetMinutes + dureeCreneauMinutes)));
-        return new PropositionCreneaux(avant, apres);
+        final Optional<Creneau> avant = creneauArrondi(
+                reference.minusMinutes(trajetMinutes + dureeCreneauMinutes),
+                reference.minusMinutes(trajetMinutes));
+        final Optional<Creneau> apres = creneauArrondi(
+                reference.plusMinutes(trajetMinutes),
+                reference.plusMinutes(trajetMinutes + dureeCreneauMinutes));
+        if (avant.isEmpty() || apres.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new PropositionCreneaux(avant.get(), apres.get()));
+    }
+
+    /**
+     * Creneau arrondi a la demi-heure la plus proche, ou vide si l'arrondi inverse les bornes
+     * (fin avant debut).
+     */
+    private static Optional<Creneau> creneauArrondi(final LocalTime debut, final LocalTime fin) {
+        final LocalTime debutArrondi = FormatteurHeure.arrondirDemiHeure(debut);
+        final LocalTime finArrondie = FormatteurHeure.arrondirDemiHeure(fin);
+        if (finArrondie.isBefore(debutArrondi)) {
+            return Optional.empty();
+        }
+        return Optional.of(new Creneau(debutArrondi, finArrondie));
     }
 
     /** Texte machine d'un creneau : {@code HH:mm-HH:mm}. */
@@ -57,7 +79,7 @@ public final class ProposeurCreneauxLivraison {
         }
         final Optional<LocalTime> debut = FormatteurHeure.analyser(parties[0]);
         final Optional<LocalTime> fin = FormatteurHeure.analyser(parties[1]);
-        if (debut.isEmpty() || fin.isEmpty()) {
+        if (debut.isEmpty() || fin.isEmpty() || fin.get().isBefore(debut.get())) {
             return Optional.empty();
         }
         return Optional.of(new Creneau(debut.get(), fin.get()));

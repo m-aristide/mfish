@@ -262,4 +262,35 @@ Ce document consigne les choix effectués en cas d'ambiguïté. Il est complét�
   n'est pas modifiable par chat dans le domaine (pas de transition d'état dédiée) : un humain
   reprend la main plutôt que de créer un doublon silencieux.
 
+### 38. Créneaux de livraison : dégradation explicite (`Optional`) au lieu d'échec
+- **Choix** : `ProposeurCreneauxLivraison.proposer` et `OptimisationLivraisonService.proposer`
+  retournent un `Optional<PropositionCreneaux>` / `Optional<PropositionLivraison>` ; bornes
+  arrondies inversées (arrondi demi-heure traversant minuit) ou créneaux vides → `Optional.empty()`
+  avec un `WARN` (date, référence, trajet). `PropositionLivraison` refuse des créneaux nuls
+  (constructeur compact), `OrchestrateurIa` relit les créneaux de l'état avec garde-fous et
+  `PromptBuilder` journalise un état `PROPOSEE` aux créneaux incomplets.
+- **Raison** : une optimisation impossible ne doit jamais faire échouer la conversation ni la
+  faire escalader ; le client garde sa demande d'horaire et l'IA poursuit l'échange.
+
+### 39. `WhatsAppConversationService.traiter` sans transaction englobante
+- **Choix** : `@Transactional` retiré de `traiter` ; chaque écriture (verrou par téléphone,
+  conversation, messages) se valide indépendamment et le verrou enveloppe les commits, sans
+  transaction ouverte pendant les appels HTTP vers Meta.
+- **Raison** : le proxy transactionnel validait après la libération du verrou, ce qui
+  autorisait deux messages rapprochés à s'écraser (bascule intempestive en `HUMAIN`), et une
+  erreur antérieure pouvait annuler l'escalade en cours.
+
+### 40. Observabilité des rejets Meta : codes et trace, jamais le corps
+- **Choix** : `WhatsAppErreurTraducteur.ErreurMeta(statutHttp, code, sousCode, traceId)` expose
+  les seuls champs non sensibles ; `WhatsAppClient.journaliserRejet` journalise en `WARN`
+  l'opération (libellé lisible, destinataire masqué, `wamid`), le statut HTTP, le code, le
+  sous-code et le `fbtrace_id`. Une opération sans libellé (`null`, indicateur de saisie
+  best-effort) n'est pas journalisée.
+- **Limite connue** : avec la fabrique HTTP du projet (`SimpleClientHttpRequestFactory`, adossée
+  à `HttpURLConnection`), le corps d'une réponse HTTP 401 n'est pas relisible ; le `WARN` reste
+  émis avec le statut (`HTTP 401, code=-1, sous-code=-1, fbtrace=null`) et `traduire` retombe sur
+  `WhatsAppTokenInvalideException`.
+- **Raison** : diagnostiquer un rejet Graph API côté support Meta sans jamais exposer le jeton
+  d'accès ni le contenu des messages dans les journaux.
+
 

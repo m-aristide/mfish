@@ -45,6 +45,10 @@ public class OrchestrateurIa {
 
     private static final String MESSAGE_LIEU_A_PRECISER = "Preciser le lieu de livraison";
 
+    /** Reponse de repli lorsqu'une escalade est demandee sans texte du LLM. */
+    private static final String MESSAGE_ESCALADE = "Je transmets votre demande a un membre de "
+            + "l'equipe qui revient vers vous tres vite.";
+
     /** Contexte geographique ajoute au quartier avant l'appel a Google Geocoding. */
     private static final String CONTEXTE_GEOCODAGE = ", Yaoundé, Cameroun";
 
@@ -117,7 +121,7 @@ public class OrchestrateurIa {
         final Intention intention = reponse.intentionEnum();
 
         if (reponse.escalade()) {
-            return new ResultatIa(reponse.reponse(), true, false, etat);
+            return new ResultatIa(texteOu(reponse.reponse(), MESSAGE_ESCALADE), true, false, etat);
         }
         if (etat.estEnregistree() && intention == Intention.MODIFICATION) {
             // Une commande enregistree ne se modifie pas par chat : un humain reprend la main.
@@ -140,10 +144,11 @@ public class OrchestrateurIa {
         }
 
         // === Optimisation systematique de l'heure de livraison ===
-        final PropositionCreneaux proposition = propositionDepuisEtat(fusionne);
-        if (fusionne.statutProposition() == StatutPropositionLivraison.PROPOSEE
-                && proposition != null) {
-            final Optional<LocalTime> accepte = heureAcceptee(fusionne, proposition);
+        final Optional<PropositionCreneaux> proposition = propositionDepuisEtat(fusionne);
+        if (proposition.isPresent()
+                && fusionne.statutProposition() == StatutPropositionLivraison.PROPOSEE) {
+            final PropositionCreneaux creneaux = proposition.get();
+            final Optional<LocalTime> accepte = heureAcceptee(fusionne, creneaux);
             if (accepte.isPresent()) {
                 fusionne = fusionne.avecHeureLivraison(
                                 FormatteurHeure.formaterHumain(accepte.get()))
@@ -152,7 +157,7 @@ public class OrchestrateurIa {
                 fusionne = fusionne.avecStatutProposition(StatutPropositionLivraison.REFUSEE);
             } else if (fusionne.relancesProposition() < 1) {
                 fusionne = fusionne.avecRelance();
-                return new ResultatIa(ProposeurCreneauxLivraison.messageRelance(proposition),
+                return new ResultatIa(ProposeurCreneauxLivraison.messageRelance(creneaux),
                         false, false, fusionne);
             } else {
                 fusionne = fusionne.avecStatutProposition(StatutPropositionLivraison.REFUSEE);
@@ -203,15 +208,15 @@ public class OrchestrateurIa {
         return texte == null || texte.isBlank() ? defaut : texte;
     }
 
-    private PropositionCreneaux propositionDepuisEtat(final EtatCommande etat) {
+    private Optional<PropositionCreneaux> propositionDepuisEtat(final EtatCommande etat) {
         final Optional<Creneau> avant = ProposeurCreneauxLivraison.analyserCreneau(
                 etat.propositionAvant());
         final Optional<Creneau> apres = ProposeurCreneauxLivraison.analyserCreneau(
                 etat.propositionApres());
         if (avant.isEmpty() || apres.isEmpty()) {
-            return null;
+            return Optional.empty();
         }
-        return new PropositionCreneaux(avant.get(), apres.get());
+        return Optional.of(new PropositionCreneaux(avant.get(), apres.get()));
     }
 
     /**
@@ -245,7 +250,16 @@ public class OrchestrateurIa {
         if (point == null) {
             return Optional.empty();
         }
-        return optimisationLivraisonService.proposer(etat.dateLivraison(), point);
+        try {
+            return optimisationLivraisonService.proposer(etat.dateLivraison(), point);
+        } catch (RuntimeException e) {
+            // Une optimisation de creneau impossible ne doit jamais faire echouer la reponse au
+            // client : on poursuit la conversation sans proposition.
+            LOG.warn("Optimisation de la livraison impossible (quartier={}, date={}, heure={}) : "
+                    + "reponse au client sans creneau", etat.quartier(), etat.dateLivraison(),
+                    etat.heureLivraison(), e);
+            return Optional.empty();
+        }
     }
 
     private Optional<Coordonnees> coordonneesQuartier(final String nomQuartier,

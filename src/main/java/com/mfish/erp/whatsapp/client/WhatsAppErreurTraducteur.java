@@ -14,6 +14,30 @@ public class WhatsAppErreurTraducteur {
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
+    /**
+     * Details non sensibles d'une reponse d'erreur Meta, destines aux journaux : statut HTTP,
+     * code et sous-code Graph API, identifiant de trace Meta. Ni jeton ni corps brut.
+     *
+     * @param statutHttp statut HTTP renvoye par Meta
+     * @param code code d'erreur Graph API, {@code -1} s'il est absent ou illisible
+     * @param sousCode sous-code d'erreur Graph API, {@code -1} s'il est absent ou illisible
+     * @param traceId identifiant {@code fbtrace_id} fourni par Meta, {@code null} si absent
+     */
+    public record ErreurMeta(int statutHttp, int code, int sousCode, String traceId) {
+    }
+
+    /** Extrait les details non sensibles d'une rejet Meta, sans jamais exposer le corps brut. */
+    public ErreurMeta details(final RestClientResponseException e) {
+        final JsonNode erreur = lireErreur(e.getResponseBodyAsString());
+        if (erreur == null) {
+            return new ErreurMeta(e.getStatusCode().value(), -1, -1, null);
+        }
+        return new ErreurMeta(e.getStatusCode().value(),
+                erreur.path("code").asInt(-1),
+                erreur.path("error_subcode").asInt(-1),
+                erreur.path("fbtrace_id").asText(null));
+    }
+
     public WhatsAppException traduire(final RestClientResponseException e) {
         final String corps = e.getResponseBodyAsString();
         final int codeMeta = extraireCode(corps);
@@ -39,11 +63,21 @@ public class WhatsAppErreurTraducteur {
     }
 
     private int extraireCode(final String corps) {
+        final JsonNode erreur = lireErreur(corps);
+        return erreur == null ? -1 : erreur.path("code").asInt(-1);
+    }
+
+    private JsonNode lireErreur(final String corps) {
+        if (corps == null || corps.isBlank()) {
+            return null;
+        }
         try {
             final JsonNode root = jsonMapper.readTree(corps);
-            return root.path("error").path("code").asInt(-1);
+            final JsonNode erreur = root.path("error");
+            return erreur.isObject() ? erreur : null;
         } catch (Exception e) {
-            return -1;
+            // Corps non JSON (page HTML d'un proxy, reponse vide) : aucun detail exploitable.
+            return null;
         }
     }
 

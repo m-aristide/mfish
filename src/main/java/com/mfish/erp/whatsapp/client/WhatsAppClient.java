@@ -50,8 +50,9 @@ public class WhatsAppClient implements WhatsAppPort {
     @Override
     public String envoyerTexte(final String telephone, final String contenu) {
         String dernier = null;
+        final String operation = "Envoi texte vers " + Masquage.telephone(telephone);
         for (final String morceau : DecoupeurMessage.decouper(contenu, LIMITE_CARACTERES)) {
-            dernier = poster(requeteTexte(telephone, morceau));
+            dernier = poster(requeteTexte(telephone, morceau), operation);
         }
         return dernier;
     }
@@ -59,17 +60,21 @@ public class WhatsAppClient implements WhatsAppPort {
     @Override
     public String envoyerTemplate(final String telephone, final String nom, final String langue,
                                   final List<String> variablesCorps) {
-        return poster(requeteTemplate(telephone, nom, langue, variablesCorps));
+        return poster(requeteTemplate(telephone, nom, langue, variablesCorps),
+                "Envoi template " + nom + " vers " + Masquage.telephone(telephone));
     }
 
     @Override
     public String envoyerReponseInteractive(final String telephone, final String corps,
                                             final List<String> options) {
-        return poster(requeteInteractive(telephone, corps, options));
+        return poster(requeteInteractive(telephone, corps, options),
+                "Envoi interactif vers " + Masquage.telephone(telephone));
     }
 
     @Override
     public void marquerLu(final String telephone, final String wamid) {
+        final String operation = "Marquage lu (wamid=" + wamid + ") de "
+                + Masquage.telephone(telephone);
         executerAvecRetry(() -> restClient.post()
                 .uri("/{version}/{phoneNumberId}/messages",
                         properties.apiVersion(), properties.phoneNumberId())
@@ -77,7 +82,7 @@ public class WhatsAppClient implements WhatsAppPort {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.accessToken())
                 .body(Map.of("messaging_product", "whatsapp", "status", "read", "message_id", wamid))
                 .retrieve()
-                .toBodilessEntity());
+                .toBodilessEntity(), operation);
     }
 
     @Override
@@ -104,7 +109,7 @@ public class WhatsAppClient implements WhatsAppPort {
                 .uri("/{version}/{mediaId}", properties.apiVersion(), mediaId)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.accessToken())
                 .retrieve()
-                .body(MediaMeta.class));
+                .body(MediaMeta.class), "Telechargement media " + mediaId);
         if (meta == null || meta.url() == null || meta.url().isBlank()) {
             throw new WhatsAppException("URL de media introuvable pour l'identifiant fourni");
         }
@@ -112,7 +117,7 @@ public class WhatsAppClient implements WhatsAppPort {
                 .uri(meta.url())
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.accessToken())
                 .retrieve()
-                .body(byte[].class));
+                .body(byte[].class), "Telechargement contenu media " + mediaId);
         validerMedia(contenu, meta.mimeType());
         return new MediaTelecharge(contenu, meta.mimeType());
     }
@@ -133,7 +138,7 @@ public class WhatsAppClient implements WhatsAppPort {
         }
     }
 
-    private String poster(final Map<String, Object> corps) {
+    private String poster(final Map<String, Object> corps, final String operation) {
         final ReponseEnvoi reponse = metrics.mesurerMeta(() -> executerAvecRetry(() -> restClient.post()
                 .uri("/{version}/{phoneNumberId}/messages",
                         properties.apiVersion(), properties.phoneNumberId())
@@ -141,7 +146,7 @@ public class WhatsAppClient implements WhatsAppPort {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.accessToken())
                 .body(corps)
                 .retrieve()
-                .body(ReponseEnvoi.class)));
+                .body(ReponseEnvoi.class), operation));
         if (reponse == null || reponse.messages() == null || reponse.messages().isEmpty()) {
             throw new WhatsAppException("Reponse d'envoi WhatsApp invalide");
         }
@@ -203,6 +208,10 @@ public class WhatsAppClient implements WhatsAppPort {
     }
 
     private <T> T executerAvecRetry(final Supplier<T> action) {
+        return executerAvecRetry(action, null);
+    }
+
+    private <T> T executerAvecRetry(final Supplier<T> action, final String operation) {
         final RetryProperties r = properties.retry();
         int tentative = 0;
         long delai = r.initialDelay().toMillis();
@@ -215,10 +224,12 @@ public class WhatsAppClient implements WhatsAppPort {
             } catch (RestClientResponseException e) {
                 if (estTransitoire(e)) {
                     if (tentative >= r.maxAttempts()) {
+                        journaliserRejet(operation, e);
                         throw traducteur.traduire(e);
                     }
                     delai = dormirAvecRetryAfter(r, delai, e);
                 } else {
+                    journaliserRejet(operation, e);
                     throw traducteur.traduire(e);
                 }
             } catch (RestClientException e) {
@@ -229,6 +240,22 @@ public class WhatsAppClient implements WhatsAppPort {
                 delai = dormir(r, delai);
             }
         }
+    }
+
+    /**
+     * Journalise le rejet definitif d'un appel Meta (hors retry) avec les seuls details non
+     * sensibles : statut HTTP, code et sous-code Graph API, identifiant de trace. Une operation
+     * sans libelle ({@code null}) n'est pas journalisee (appels best-effort comme l'indicateur
+     * de saisie).
+     */
+    private void journaliserRejet(final String operation, final RestClientResponseException e) {
+        if (operation == null) {
+            return;
+        }
+        final WhatsAppErreurTraducteur.ErreurMeta erreur = traducteur.details(e);
+        LOG.warn("{} rejete par Meta : HTTP {}, code={}, sous-code={}, fbtrace={}",
+                operation, erreur.statutHttp(), erreur.code(), erreur.sousCode(),
+                erreur.traceId());
     }
 
     private static boolean estTransitoire(final RestClientResponseException e) {

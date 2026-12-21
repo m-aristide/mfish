@@ -7,6 +7,7 @@ import com.mfish.erp.connaissance.ConnaissanceService;
 import com.mfish.erp.conversation.EtatCommande;
 import com.mfish.erp.conversation.LigneEtatCommande;
 import com.mfish.erp.conversation.StatutEtatCommande;
+import com.mfish.erp.conversation.StatutPropositionLivraison;
 import com.mfish.erp.produit.Produit;
 import com.mfish.erp.quartier.Quartier;
 import java.time.LocalDate;
@@ -134,5 +135,36 @@ class PromptBuilderTest {
         assertThat(prompt).contains("Informations deja collectees : aucune")
                 .contains("Informations encore manquantes : la quantite, le quartier, "
                         + "la date de livraison");
+    }
+
+    @Test
+    @DisplayName("doit_injecter_les_creneaux_proposes_au_client")
+    void doit_injecter_les_creneaux_proposes_au_client() {
+        final EtatCommande etat = new EtatCommande(
+                List.of(new LigneEtatCommande("Attieke", 3)), "Cocody", null,
+                LocalDate.of(2026, 11, 1), "13h00", StatutEtatCommande.EN_COURS,
+                "13:00-13:30", "14:00-14:30", StatutPropositionLivraison.PROPOSEE, 0);
+
+        final String prompt = promptBuilder(BASE).construire(List.of(), List.of(),
+                List.of(LocalDate.of(2026, 11, 1)), etat);
+
+        assertThat(prompt).contains("Creneaux de livraison optimises proposes au client : "
+                + "13:00-13:30 ou 14:00-14:30");
+    }
+
+    @Test
+    @DisplayName("doit_ignorer_une_proposition_de_creneaux_incomplete")
+    void doit_ignorer_une_proposition_de_creneaux_incomplete() {
+        final EtatCommande etat = new EtatCommande(
+                List.of(new LigneEtatCommande("Attieke", 3)), "Cocody", null,
+                LocalDate.of(2026, 11, 1), "13h00", StatutEtatCommande.EN_COURS,
+                null, null, StatutPropositionLivraison.PROPOSEE, 0);
+
+        final String prompt = promptBuilder(BASE).construire(List.of(), List.of(),
+                List.of(LocalDate.of(2026, 11, 1)), etat);
+
+        assertThat(prompt)
+                .doesNotContain("Creneaux de livraison optimises")
+                .doesNotContain("null ou");
     }
 }

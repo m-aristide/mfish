@@ -88,8 +88,20 @@ public class PromptBuilder {
                         ? "aucune"
                         : String.join(", ", etatConnu.champsManquants()))
                 .append('\n');
-        boolean hasCreneaux = etatConnu.statutProposition() == StatutPropositionLivraison.PROPOSEE && etatConnu.propositionAvant() != null;
-        LOG.info("has creneaux : {} et les creneaux sont {} ou {}", hasCreneaux, etatConnu.propositionAvant(), etatConnu.propositionApres());
+        final boolean creneauxComplets = etatConnu.propositionAvant() != null
+                && etatConnu.propositionApres() != null;
+        final boolean hasCreneaux = etatConnu.statutProposition()
+                == StatutPropositionLivraison.PROPOSEE && creneauxComplets;
+        if (etatConnu.statutProposition() == StatutPropositionLivraison.PROPOSEE
+                && !creneauxComplets) {
+            LOG.warn("Etat de commande incoherent : proposition marquee PROPOSEE mais creneaux "
+                    + "incomplets (avant={}, apres={}) : aucun creneau injecte dans le prompt",
+                    etatConnu.propositionAvant(), etatConnu.propositionApres());
+        } else {
+            LOG.debug("Creneaux de livraison du prompt : statut={}, hasCreneaux={}, avant={}, "
+                    + "apres={}", etatConnu.statutProposition(), hasCreneaux,
+                    etatConnu.propositionAvant(), etatConnu.propositionApres());
+        }
         if (hasCreneaux) {
             prompt.append("Creneaux de livraison optimises proposes au client : ")
                     .append(etatConnu.propositionAvant())

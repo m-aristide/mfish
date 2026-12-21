@@ -155,4 +155,71 @@ appliqués et le travail restant.
   refusé (`/connexion?erreur`, `401`).
 - **Travail restant** : néant ; procédure documentée dans `docs/DEMARRAGE.md` et `.env.example`.
 
+## 14. Créneaux de livraison absents (`has creneaux : false`, `creneaux=null`) → escalade IA immédiate
+- **Symptôme** : pour une demande de livraison groupée (« vous pouvez livrer à 18h ? »), la
+  conversation répondait par une promesse de vérification puis basculait en `HUMAIN` sans qu'un
+  agent n'intervienne. Les journaux montraient `has creneaux : false` et des créneaux `null`
+  dans le prompt, parfois un échec d'optimisation sans détail.
+- **Cause** : deux facteurs cumulés.
+  1. `ProposeurCreneauxLivraison.proposer` construisait un `PropositionCreneaux` dont les bornes
+     arrondies pouvaient être inversées quand l'arrondi à la demi-heure traverse minuit
+     (ex. référence 23h30, trajet 10 min → créneau « après » `[23h30 ; 00h00]`, la fin `00:00`
+     précède le début `23:30`). Le créneau produit n'était plus analysable
+     (`analyserCreneau` rejette `fin < début`), d'où `has creneaux : false` et un prompt sans
+     créneaux qui poussait le LLM à escalader.
+  2. Une exception pendant l'optimisation (coordonnées erronées, distance aberrante) remontait
+     jusqu'au `catch` générique de `WhatsAppConversationService.repondreParIa`, qui basculait en
+     `HUMAIN` en ne journalisant que le message de l'exception.
+- **Correction** :
+  - `ProposeurCreneauxLivraison.proposer` et `OptimisationLivraisonService.proposer` retournent
+    un `Optional<PropositionCreneaux>` : bornes inversées ou créneaux vides → `Optional.empty()`
+    avec un `WARN` (date, référence, durée du trajet) : la conversation continue sans créneau.
+  - `PropositionLivraison` refuse des créneaux nuls (constructeur compact) ; `OrchestrateurIa`
+    relit les créneaux depuis l'état (`propositionDepuisEtat`) avec garde-fous sur la branche
+    `PROPOSEE`, encapsule l'optimisation dans un `try/catch` (WARN + réponse au client sans
+    créneau) et retombe sur `MESSAGE_ESCALADE` quand le LLM demande une escalade sans texte ;
+    `PromptBuilder` journalise l'incohérence « `PROPOSEE` mais créneaux incomplets ».
+  - `marquerLu` est non bloquant : `wamid` absent ou vide → appel ignoré avec un `WARN`, échec
+    Meta → `WARN` avec le `wamid` et le détail de l'exception ; un échec de `repondreParIa`
+    journalise la classe, le message et la pile de l'exception avant l'escalade.
+- **Travail restant** : néant — couvert par `ProposeurCreneauxLivraisonTest`,
+  `OptimisationLivraisonServiceTest`, `OrchestrateurIaTest`, `PromptBuilderTest` et
+  `WhatsAppConversationServiceTest`.
+
+## 15. Bascule intempestive en `HUMAIN` une minute après un échange IA
+- **Symptôme** : en production, une conversation traitée par l'IA à 01:40 basculait en `HUMAIN`
+  à 01:41 sans message d'agent ni erreur visible, mettant fin aux réponses automatiques.
+- **Cause** : `WhatsAppConversationService.traiter` était `@Transactional`. La transaction ne se
+  validait qu'à la sortie du proxy, **après** la libération du verrou par numéro de téléphone :
+  deux messages rapprochés pouvaient lire le même état `IA` puis s'écraser mutuellement (mise à
+  jour perdue). La transaction englobait de plus les appels HTTP vers Meta et Graph.
+- **Correction** : `@Transactional` retiré de `traiter` ; chaque écriture (verrou, création ou
+  mise à jour de la conversation, messages) se valide indépendamment, le verrou enveloppe les
+  commits et aucune transaction n'est tenue pendant les appels HTTP. Une erreur antérieure
+  n'annule plus l'escalade en cours.
+- **Travail restant** : néant — `WhatsAppConversationServiceTest` couvre les 9 issues (réponse
+  IA, tolérance de `marquerLu`, `wamid` vide, escalade sur échec IA, escalade demandée par le
+  LLM, silence en mode humain, création client/conversation, client non joignable, `STOP`).
+
+## 16. Rejets Meta illisibles dans les journaux (statut HTTP seul)
+- **Symptôme** : les rejets 4xx/5xx de l'API Meta n'apparaissaient qu'avec une exception générique
+  (« Meta a repondu HTTP 400 »), sans code Graph API ni identifiant de trace exploitable, rendant
+  impossible le diagnostic côté support Meta.
+- **Cause** : `WhatsAppErreurTraducteur` ne conservait que le message de l'erreur ; le corps de la
+  réponse n'était jamais analysé au-delà de l'extraction du code, et aucune journalisation
+  structurée n'accompagnait les rejets définitifs.
+- **Correction** : `WhatsAppErreurTraducteur.details(RestClientResponseException)` retourne un
+  `ErreurMeta(statutHttp, code, sousCode, traceId)` (valeurs `-1`/`null` si le corps n'est pas
+  exploitable), partagé avec `traduire` ; `WhatsAppClient` étiquette chaque appel d'une
+  `operation` lisible (destinataire masqué, `wamid`) et `journaliserRejet` journalise en `WARN`
+  l'opération, le statut HTTP, le code, le sous-code et le `fbtrace_id`. **Le corps brut de la
+  réponse et le jeton d'accès ne sont jamais journalisés.** L'indicateur de saisie (best-effort)
+  passe `operation = null` et n'est donc pas journalisé.
+- **Limite connue** : `SimpleClientHttpRequestFactory` (`HttpURLConnection`) ne rend pas le corps
+  d'une réponse HTTP 401 ; le `WARN` affiche alors le seul statut (`HTTP 401, code=-1,
+  sous-code=-1, fbtrace=null`) et l'exception typée reste `WhatsAppTokenInvalideException`.
+- **Travail restant** : néant — couvert par `WhatsAppErreurTraducteurTest` (détails JSON,
+  corps non JSON/vide, champs absents) et `WhatsAppClientTest` (rejet 400 journalisé avec code,
+  sous-code et trace sans jeton ni corps ; rejet 401 journalisé avec le seul statut).
+
 

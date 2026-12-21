@@ -7,6 +7,9 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
@@ -20,6 +23,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
@@ -150,6 +154,65 @@ class WhatsAppClientTest {
 
         assertThat(client.envoyerTemplate("+2250700000001", "confirmation_commande", "fr",
                 List.of("123", "18h"))).isEqualTo("wamid.tpl");
+    }
+
+    @Test
+    @DisplayName("doit_journaliser_le_rejet_sans_exposer_le_jeton_ni_le_corps")
+    void doit_journaliser_le_rejet_sans_exposer_le_jeton_ni_le_corps() {
+        server.stubFor(post(urlEqualTo(CHEMIN))
+                .willReturn(aResponse().withStatus(400)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"error\":{\"message\":\"rejet-secret-marker\","
+                                + "\"code\":131047,\"error_subcode\":2494047,"
+                                + "\"fbtrace_id\":\"AbCdEf123\"}}")));
+        final Logger logger = (Logger)
+                LoggerFactory.getLogger(WhatsAppClient.class);
+        final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            assertThatThrownBy(() -> client.envoyerTexte("+2250700000001", "bonjour"))
+                    .isInstanceOf(WhatsAppHorsFenetreException.class);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list)
+                .isNotEmpty()
+                .allSatisfy(evenement -> assertThat(evenement.getFormattedMessage())
+                        .contains("HTTP 400", "code=131047", "sous-code=2494047",
+                                "fbtrace=AbCdEf123")
+                        .doesNotContain("test-token", "rejet-secret-marker"));
+    }
+
+    @Test
+    @DisplayName("doit_journaliser_le_rejet_401_avec_les_seuls_details_disponibles")
+    void doit_journaliser_le_rejet_401_avec_les_seuls_details_disponibles() {
+        // Le corps d'une reponse HTTP 401 n'est pas relisible via HttpURLConnection : le WARN
+        // doit rester exploitable (statut HTTP) sans jamais exposer le jeton ni le corps.
+        server.stubFor(post(urlEqualTo(CHEMIN))
+                .willReturn(aResponse().withStatus(401)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"error\":{\"message\":\"rejet-secret-marker\","
+                                + "\"code\":190,\"error_subcode\":463,"
+                                + "\"fbtrace_id\":\"AbCdEf123\"}}")));
+        final Logger logger = (Logger)
+                LoggerFactory.getLogger(WhatsAppClient.class);
+        final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            assertThatThrownBy(() -> client.envoyerTexte("+2250700000001", "bonjour"))
+                    .isInstanceOf(WhatsAppTokenInvalideException.class);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list)
+                .isNotEmpty()
+                .allSatisfy(evenement -> assertThat(evenement.getFormattedMessage())
+                        .contains("HTTP 401", "code=", "sous-code=", "fbtrace=")
+                        .doesNotContain("test-token", "rejet-secret-marker"));
     }
 
     private WhatsAppClient client(final Duration readTimeout) {
