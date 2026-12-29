@@ -163,9 +163,9 @@ public class WhatsAppClient implements WhatsAppPort {
         if (reponse == null || reponse.messages() == null || reponse.messages().isEmpty()) {
             throw new WhatsAppException("Reponse d'envoi WhatsApp invalide");
         }
-        final String wamid = reponse.messages().get(0).id();
+        final String wamid = reponse.messages().getFirst().id();
         metrics.incrementerSortants();
-        LOG.info("Message WhatsApp envoye, wamid={}", wamid);
+        LOG.info("Message WhatsApp envoye, wamid={} phoneNumberId={}", wamid, properties.phoneNumberId());
         return wamid;
     }
 
