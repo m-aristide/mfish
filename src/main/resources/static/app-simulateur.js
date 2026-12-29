@@ -16,10 +16,19 @@
     var derniereTaille = 0;
     var enAttente = false;
     var minuteurAbsence = null;
+    var numeroTel = genererNumero();
 
     function genererConversationId() {
         return 'sim-' + Date.now().toString(36) + '-' +
             Math.random().toString(36).slice(2, 8);
+    }
+
+    function genererNumero() {
+        let chiffres = '';
+        for (let i = 0; i < 7; i++) {
+            chiffres += Math.floor(Math.random() * 10);
+        }
+        return chiffres;
     }
 
     function csrf() {
@@ -50,6 +59,38 @@
         bulle.textContent = contenu;
         zone.appendChild(bulle);
         zone.scrollTop = zone.scrollHeight;
+    }
+
+    function ajouterImage(url, legende, type) {
+        var zone = zoneMessages();
+        var vide = zone.querySelector('.sim-vide');
+        if (vide) {
+            vide.remove();
+        }
+        var bulle = document.createElement('div');
+        bulle.className = 'bulle ' + type + ' bulle-image';
+        var visuel = document.createElement('img');
+        visuel.className = 'bulle-image-visuel';
+        visuel.src = url;
+        visuel.alt = legende || 'Image';
+        visuel.loading = 'lazy';
+        bulle.appendChild(visuel);
+        if (legende) {
+            var texte = document.createElement('p');
+            texte.className = 'bulle-image-legende';
+            texte.textContent = legende;
+            bulle.appendChild(texte);
+        }
+        zone.appendChild(bulle);
+        zone.scrollTop = zone.scrollHeight;
+    }
+
+    function ajouterReponse(message) {
+        if (message.urlImage) {
+            ajouterImage(message.urlImage, message.contenu, 'entrant');
+        } else {
+            ajouterBulle(message.contenu || '', 'entrant');
+        }
     }
 
     function afficherEcrit() {
@@ -93,7 +134,7 @@
                 }
                 if (messages.length > derniereTaille) {
                     for (var i = derniereTaille; i < messages.length; i++) {
-                        ajouterBulle(messages[i].contenu, 'entrant');
+                        ajouterReponse(messages[i]);
                     }
                     derniereTaille = messages.length;
                     if (enAttente) {
@@ -173,6 +214,8 @@
 
     document.addEventListener('DOMContentLoaded', function () {
         $('#sim-conversation-id').textContent = conversationId;
+        $('#sim-champ-telephone').value = '+23765' + numeroTel;
+        $('#sim-champ-nom').value = 'Client' + numeroTel;
 
         var formulaire = $('#sim-formulaire');
         formulaire.addEventListener('submit', function (evenement) {

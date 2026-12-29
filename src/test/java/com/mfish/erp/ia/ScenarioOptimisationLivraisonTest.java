@@ -183,7 +183,7 @@ class ScenarioOptimisationLivraisonTest {
     void refuse_et_passe_au_recapitulatif() {
         final EtatCommande propose = etatComplet("16h")
                 .avecProposition("13:00-13:30", "14:30-15:00");
-        when(llmPort.generer(anyString(), anyList())).thenReturn(commandeNull());
+        when(llmPort.generer(anyString(), anyList())).thenReturn(commandeHeure("16h"));
 
         final ResultatIa resultat =
                 orchestrateur.traiter(client, propose, List.of(), "non, gardez 16h");

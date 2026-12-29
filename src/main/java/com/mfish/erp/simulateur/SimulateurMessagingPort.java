@@ -1,6 +1,7 @@
 package com.mfish.erp.simulateur;
 
 import com.mfish.erp.conversation.MessagingPort;
+import com.mfish.erp.produit.ImageProduit;
 import java.time.Clock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,6 +32,13 @@ public class SimulateurMessagingPort implements MessagingPort {
     public void envoyerMessage(final String chatwootConversationId, final String contenu) {
         LOG.info("Simulateur : reponse IA enregistree (conversation {})", chatwootConversationId);
         store.enregistrer(chatwootConversationId, contenu, clock.instant());
+    }
+
+    @Override
+    public void envoyerImage(final String chatwootConversationId, final ImageProduit image,
+                             final String legende) {
+        LOG.info("Simulateur : image produit enregistree (conversation {})", chatwootConversationId);
+        store.enregistrerImage(chatwootConversationId, legende, image.url(), clock.instant());
     }
 
     @Override

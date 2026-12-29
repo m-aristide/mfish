@@ -9,9 +9,10 @@ import com.mfish.erp.conversation.HistoriqueConversation;
 import com.mfish.erp.conversation.MessagingPort;
 import com.mfish.erp.conversation.ModeConversation;
 import com.mfish.erp.conversation.RegistreMessagesEmis;
-import com.mfish.erp.ia.MemoireCommande;
 import com.mfish.erp.ia.OrchestrateurIa;
 import com.mfish.erp.ia.ResultatIa;
+import com.mfish.erp.produit.ImageProduit;
+import com.mfish.erp.produit.ProduitImageService;
 import com.mfish.erp.whatsapp.webhook.DirectionMessage;
 import com.mfish.erp.whatsapp.webhook.StatutMessage;
 import com.mfish.erp.whatsapp.webhook.TypeMessage;
@@ -21,6 +22,8 @@ import java.time.Clock;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -30,20 +33,17 @@ import org.springframework.stereotype.Service;
 @Service
 public class TraitementMessageService {
 
+    private static final Logger LOG = LoggerFactory.getLogger(TraitementMessageService.class);
     private static final String ETIQUETTE_REPRENDRE_MAIN = "reprendre-main";
-
-    /** Message envoye au client quand il demande explicitement a parler a un humain. */
-    private static final String MESSAGE_MISE_EN_RELATION =
-            "Je vous mets en relation avec un membre de notre equipe qui va vous repondre.";
 
     private final ConversationRepository conversationRepository;
     private final ClientRepository clientRepository;
     private final OrchestrateurIa orchestrateurIa;
     private final MessagingPort messagingPort;
     private final RegistreMessagesEmis registreMessagesEmis;
-    private final MemoireCommande memoireCommande;
     private final HistoriqueConversation historiqueConversation;
     private final WhatsAppMessageRepository messageRepository;
+    private final ProduitImageService produitImageService;
     private final Clock clock;
 
     /**
@@ -59,18 +59,18 @@ public class TraitementMessageService {
                                     final OrchestrateurIa orchestrateurIa,
                                     final MessagingPort messagingPort,
                                     final RegistreMessagesEmis registreMessagesEmis,
-                                    final MemoireCommande memoireCommande,
                                     final HistoriqueConversation historiqueConversation,
                                     final WhatsAppMessageRepository messageRepository,
+                                    final ProduitImageService produitImageService,
                                     final Clock clock) {
         this.conversationRepository = conversationRepository;
         this.clientRepository = clientRepository;
         this.orchestrateurIa = orchestrateurIa;
         this.messagingPort = messagingPort;
         this.registreMessagesEmis = registreMessagesEmis;
-        this.memoireCommande = memoireCommande;
         this.historiqueConversation = historiqueConversation;
         this.messageRepository = messageRepository;
+        this.produitImageService = produitImageService;
         this.clock = clock;
     }
 
@@ -82,6 +82,11 @@ public class TraitementMessageService {
             // Chatwoot rediffuse aussi les messages sortants de l'application : sans ce filtre,
             // la reponse de l'IA serait prise pour une prise en main humaine et la conversation
             // basculerait en HUMAIN, rendant l'IA muette pour tous les messages suivants.
+            if (payload.content() == null || payload.content().isBlank()) {
+                // Message sortant sans texte (image/pièce jointe postée par l'application) :
+                // ne pas le confondre avec une prise en main humaine.
+                return;
+            }
             final boolean echoApplication =
                     registreMessagesEmis.consommerEcho(payload.conversationId(), payload.content());
             if ("user".equalsIgnoreCase(payload.senderType()) && !echoApplication) {
@@ -100,6 +105,8 @@ public class TraitementMessageService {
 
     /** Traitement d'un message entrant, execute sous verrou par conversation. */
     private void traiterSousVerrou(final WebhookPayload payload) {
+        final boolean premiereFois =
+                conversationRepository.findByChatwootConversationId(payload.conversationId()).isEmpty();
         final Conversation conversation = trouverOuCreer(payload.conversationId());
         if (conversation.getMode() == ModeConversation.HUMAIN) {
             return;
@@ -117,23 +124,13 @@ public class TraitementMessageService {
         final String wamidEntrant = wamidEntrant(payload);
         enregistrerMessageEntrant(payload, texte);
 
-        // Demande explicite du client de parler a un humain : pas d'appel a l'IA.
-        if (memoireCommande.estDemandeHumain(texte)) {
-            messagingPort.envoyerMessage(payload.conversationId(), MESSAGE_MISE_EN_RELATION);
-            enregistrerMessageSortant(payload, MESSAGE_MISE_EN_RELATION);
-            conversation.setMode(ModeConversation.HUMAIN);
-            conversation.setDerniereActivite(clock.instant());
-            conversationRepository.save(conversation);
-            messagingPort.etiqueterConversation(payload.conversationId(), ETIQUETTE_REPRENDRE_MAIN);
-            return;
-        }
-
         final ResultatIa resultat = orchestrateurIa.traiter(client,
                 EtatCommandeJson.depuisJson(conversation.getEtatCommandeJson()),
                 historiqueConversation.charger(payload.contactPhone(), wamidEntrant),
                 texte);
         messagingPort.envoyerMessage(payload.conversationId(), resultat.reponseAuClient());
         enregistrerMessageSortant(payload, resultat.reponseAuClient());
+        envoyerImages(payload, texte, premiereFois);
 
         // Escalade demandee par l'IA ou commande enregistree : un humain reprend la main.
         final boolean repriseMain = resultat.escalade() || resultat.commandeCreee();
@@ -151,6 +148,19 @@ public class TraitementMessageService {
     /** Identifiant local du message entrant : les evenements Chatwoot n'ont pas de wamid. */
     static String wamidEntrant(final WebhookPayload payload) {
         return "chatwoot-" + payload.id();
+    }
+
+    /** Envoie les images produit accompagnees a la reponse (best-effort, ne bloque pas le flux). */
+    private void envoyerImages(final WebhookPayload payload, final String texte,
+                               final boolean premiereFois) {
+        for (final ImageProduit image : produitImageService.imagesARepondre(texte, premiereFois)) {
+            try {
+                messagingPort.envoyerImage(payload.conversationId(), image, null);
+            } catch (RuntimeException e) {
+                LOG.warn("Envoi de l'image produit {} impossible (conversation {}) : {}",
+                        image.nom(), payload.conversationId(), e.getMessage());
+            }
+        }
     }
 
     private void enregistrerMessageEntrant(final WebhookPayload payload, final String texte) {

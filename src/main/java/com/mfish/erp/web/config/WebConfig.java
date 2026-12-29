@@ -29,6 +29,8 @@ public class WebConfig {
                         .toFile().getAbsolutePath();
                 registry.addResourceHandler("/uploads/**")
                         .addResourceLocations("file:" + emplacement + "/");
+                registry.addResourceHandler("/produit/**")
+                        .addResourceLocations("classpath:/produit/");
             }
         };
     }

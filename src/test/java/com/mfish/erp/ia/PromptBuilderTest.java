@@ -61,14 +61,15 @@ class PromptBuilderTest {
     @Test
     @DisplayName("doit_limiter_le_contexte_aux_n_derniers_messages")
     void doit_limiter_le_contexte_aux_n_derniers_messages() {
-        final List<String> messages = IntStream.range(0, 15)
+        final int total = PromptBuilder.MAX_MESSAGES_CONTEXTE + 15;
+        final List<String> messages = IntStream.range(0, total)
                 .mapToObj(i -> "message-" + i).toList();
 
         final List<String> limite = new PromptBuilder(connaissanceService).limiterContexte(messages);
 
         assertThat(limite).hasSize(PromptBuilder.MAX_MESSAGES_CONTEXTE);
-        assertThat(limite.get(0)).isEqualTo("message-5");
-        assertThat(limite.get(limite.size() - 1)).isEqualTo("message-14");
+        assertThat(limite.get(0)).isEqualTo("message-15");
+        assertThat(limite.get(limite.size() - 1)).isEqualTo("message-" + (total - 1));
     }
 
     @Test
@@ -88,7 +89,8 @@ class PromptBuilderTest {
                 List.of(new Quartier("Cocody", "Nord", 5.35, -3.97, 1, true)),
                 List.of(LocalDate.of(2026, 11, 1)));
 
-        assertThat(prompt).contains("L'adresse precise est optionnelle", "complet a true");
+        assertThat(prompt).contains("L'adresse precise est optionnelle",
+                "complet vaut true uniquement quand toutes les informations necessaires sont connues");
     }
 
     @Test

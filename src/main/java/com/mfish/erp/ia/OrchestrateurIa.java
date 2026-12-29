@@ -134,16 +134,15 @@ public class OrchestrateurIa {
                     false, false, fusionne);
         }
 
-        // Commande deja enregistree : merci/remerciement bref ou simple recapitulatif.
+        // Commande deja enregistree : le LLM repond naturellement, le recapitulatif sert de repli.
         if (fusionne.estEnregistree()) {
-            if (memoire.estRemerciementOuSalutation(message)) {
-                return new ResultatIa(memoire.reponsePolie(), false, false, fusionne);
-            }
             return new ResultatIa(texteOu(reponse.reponse(), memoire.recapitulatif(fusionne)),
                     false, false, fusionne);
         }
 
         // === Optimisation systematique de l'heure de livraison ===
+        // La completude est decidee par l'IA (champ `commande.complet`), pas par un texte statique.
+        final boolean completIa = reponse.commande() != null && reponse.commande().complet();
         final Optional<PropositionCreneaux> proposition = propositionDepuisEtat(fusionne);
         if (proposition.isPresent()
                 && fusionne.statutProposition() == StatutPropositionLivraison.PROPOSEE) {
@@ -153,7 +152,7 @@ public class OrchestrateurIa {
                 fusionne = fusionne.avecHeureLivraison(
                                 FormatteurHeure.formaterHumain(accepte.get()))
                         .avecStatutProposition(StatutPropositionLivraison.ACCEPTEE);
-            } else if (memoire.estRefus(message)) {
+            } else if (completIa || heureExplicite(reponse)) {
                 fusionne = fusionne.avecStatutProposition(StatutPropositionLivraison.REFUSEE);
             } else if (fusionne.relancesProposition() < 1) {
                 fusionne = fusionne.avecRelance();
@@ -163,7 +162,8 @@ public class OrchestrateurIa {
                 fusionne = fusionne.avecStatutProposition(StatutPropositionLivraison.REFUSEE);
             }
         } else if (pretePourOptimisation(fusionne)
-                && fusionne.statutProposition() == StatutPropositionLivraison.AUCUNE) {
+                && fusionne.statutProposition() == StatutPropositionLivraison.AUCUNE
+                && !completIa) {
             final Optional<PropositionLivraison> propositionLivraison =
                     calculerProposition(quartiers, fusionne);
             if (propositionLivraison.isPresent()) {
@@ -177,19 +177,25 @@ public class OrchestrateurIa {
         }
         // === Fin optimisation ===
 
-        // Informations encore incompletes : on repond aux questions directes (prix, etc.) et on
-        // ne demande que les informations reellement manquantes. La reponse naturelle du LLM est
-        // prioritaire ; la question deterministe ne sert que de filet de securite.
-        if (!fusionne.complet()) {
-            final String reponseFinale = texteOu(reponse.reponse(), memoire.questionSuivante(fusionne));
-            return new ResultatIa(reponseFinale, false, false, fusionne);
+        // L'IA n'a pas encore marque la commande comme complete : la conversation continue.
+        if (!completIa) {
+            if (fusionne.complet()) {
+                final EtatCommande aConfirmer = fusionne.avecStatut(StatutEtatCommande.A_CONFIRMER);
+                return new ResultatIa(
+                        texteOu(reponse.reponse(), memoire.recapitulatifAConfirmer(aConfirmer)),
+                        false, false, aConfirmer);
+            }
+            return new ResultatIa(texteOu(reponse.reponse(), memoire.questionSuivante(fusionne)),
+                    false, false, fusionne);
         }
 
-        // Commande complete : on ne sauvegarde que lorsque le client a explicitement confirme.
-        // Sinon on presente le recapitulatif et on attend sa confirmation.
-        if (!memoire.estConfirmation(message)) {
-            final EtatCommande aConfirmer = fusionne.avecStatut(StatutEtatCommande.A_CONFIRMER);
-            return new ResultatIa(memoire.recapitulatifAConfirmer(aConfirmer), false, false, aConfirmer);
+        // L'IA confirme avoir toutes les informations : on n'enregistre que si l'etat est
+        // effectivement complet (garde-fou contre une commande structurellement incomplete).
+        if (!fusionne.complet()) {
+            LOG.warn("L'IA marque la commande complete mais l'etat est incomplet : la conversation "
+                    + "continue. Etat={}", fusionne.resume());
+            return new ResultatIa(texteOu(reponse.reponse(), memoire.questionSuivante(fusionne)),
+                    false, false, fusionne);
         }
 
         try {
@@ -206,6 +212,13 @@ public class OrchestrateurIa {
 
     private static String texteOu(final String texte, final String defaut) {
         return texte == null || texte.isBlank() ? defaut : texte;
+    }
+
+    /** Vrai si l'IA a extrait une heure souhaitee dans sa derniere reponse. */
+    private static boolean heureExplicite(final ReponseIa reponse) {
+        final CommandeIa commande = reponse == null ? null : reponse.commande();
+        return commande != null && commande.heureSouhaitee() != null
+                && !commande.heureSouhaitee().isBlank();
     }
 
     private Optional<PropositionCreneaux> propositionDepuisEtat(final EtatCommande etat) {
@@ -291,6 +304,7 @@ public class OrchestrateurIa {
 
     private ReponseIa appelerAvecRetry(final String prompt, final List<String> contexte) {
         final String brut = llmPort.generer(prompt, contexte);
+        LOG.info("Response Deepseek: {}", brut);
         try {
             return parseur.parser(brut);
         } catch (ReponseIaInvalideException e) {

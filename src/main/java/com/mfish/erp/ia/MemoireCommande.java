@@ -8,7 +8,6 @@ import java.text.Normalizer;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.OptionalInt;
 import org.springframework.stereotype.Component;
@@ -21,56 +20,13 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>une valeur absente ou vide ne remplace jamais une valeur connue ;</li>
  *   <li>une valeur differente est une correction du client et remplace l'ancienne ;</li>
- *   <li>« ajoute », « en plus », « encore » ... additionnent la quantite au lieu de la remplacer ;</li>
+ *   <li>la quantite renvoyee par l'IA est fiable : elle remplace la precedente (l'IA renvoie deja
+ *       le total cumule lorsque le client ajoute une quantite) ;</li>
  *   <li>une annulation remet la memoire a zero.</li>
  * </ul>
  */
 @Component
 public class MemoireCommande {
-
-    /** Marqueurs d'ajout : la quantite s'additionne au lieu de remplacer la precedente. */
-    private static final List<String> MARQUEURS_AJOUT = List.of(
-            "ajoute", "ajouter", "rajoute", "rajouter", "en plus", "de plus",
-            "encore", "aussi", "supplementaire");
-
-    /** Reponses courtes valant confirmation d'un recapitulatif. */
-    private static final List<String> MARQUEURS_CONFIRMATION = List.of(
-            "oui", "ok", "d accord", "confirme", "c est bon", "valide", "exact", "parfait",
-            "ca marche", "entendu");
-
-    /** Marqueurs de politesse / salutation : reponse breve, sans recapitulatif. */
-    private static final List<String> MARQUEURS_SOCIAUX = List.of(
-            "merci", "bonjour", "bonsoir", "salut", "au revoir", "a bientot", "a demain",
-            "bonne journee", "bonne soiree", "avec plaisir");
-
-    /** Mots (isoles) valant refus d'un creneau propose. */
-    private static final List<String> MOTS_REFUS = List.of(
-            "non", "refus", "refuse", "impossible", "garde", "garder", "laisse", "laissez");
-
-    /** Expressions valant refus d'un creneau propose. */
-    private static final List<String> PHRASES_REFUS = List.of(
-            "pas possible", "pas disponible", "ne me convient", "je prefere garder");
-
-    /** Expressions (normalisees) valant demande explicite de parler a un humain. */
-    private static final List<String> MARQUEURS_HUMAIN = List.of(
-            "parler a un humain", "parler a un agent", "parler a une personne",
-            "parler a un responsable", "parler a un commercial", "parler a un conseiller",
-            "parler a quelqu un", "je veux un humain", "je veux un agent",
-            "un humain", "un agent", "un conseiller", "une vraie personne",
-            "un etre humain", "pas un robot");
-
-    /** Emojis de politesse, verifies sur le message brut (non normalise). */
-    private static final List<String> EMOJIS_POLITESSE = List.of("👍", "🙏", "❤️", "😊", "🙂", "🥰");
-
-    /** Quantites en toutes lettres (sans chiffre) : a ne pas rejeter comme invention. */
-    private static final List<String> MOTS_QUANTITE = List.of(
-            "kilo", "kilos", "kg", "kilogramme", "kilogrammes", "gramme", "grammes",
-            "un", "une", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf",
-            "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "vingt",
-            "trente", "quarante", "cinquante", "cent");
-
-    /** Au-dela de cette longueur, le message n'est plus une simple confirmation. */
-    private static final int LONGUEUR_MAX_CONFIRMATION = 40;
 
     /** Longueur minimale pour tolerer une faute de frappe (distance de Levenshtein <= 1). */
     private static final int LONGUEUR_MIN_APPROCHANT = 4;
@@ -108,12 +64,10 @@ public class MemoireCommande {
                 ? EtatCommande.vide()
                 : etatCourant;
 
-        final boolean ajout = contientMarqueur(message, MARQUEURS_AJOUT);
-        final boolean quantiteExplicite = messageIndiqueQuantite(message);
         List<LigneEtatCommande> lignes = new ArrayList<>(depart.lignes());
         if (extrait.produits() != null) {
             for (final ProduitIa produit : extrait.produits()) {
-                lignes = fusionnerLigne(lignes, produit, ajout, quantiteExplicite);
+                lignes = fusionnerLigne(lignes, produit);
             }
         }
         final String quartierFinal = valeurOuConservee(extrait.quartier(), depart.quartier());
@@ -171,63 +125,6 @@ public class MemoireCommande {
                 etat.heureLivraison(), etat.complet());
     }
 
-    /** Vrai si le message est une confirmation courte (« oui », « ok », « c'est bon »...). */
-    public boolean estConfirmation(final String message) {
-        final String normalise = normaliser(message);
-        if (normalise.isBlank() || normalise.length() > LONGUEUR_MAX_CONFIRMATION) {
-            return false;
-        }
-        return MARQUEURS_CONFIRMATION.stream().anyMatch(normalise::contains);
-    }
-
-    /** Vrai si le client refuse clairement le creneau propose. */
-    public boolean estRefus(final String message) {
-        if (message == null || message.isBlank()) {
-            return false;
-        }
-        final String normalise = normaliser(message);
-        if (Arrays.stream(normalise.split(" ")).anyMatch(MOTS_REFUS::contains)) {
-            return true;
-        }
-        return PHRASES_REFUS.stream().anyMatch(normalise::contains);
-    }
-
-    /** Vrai si le client demande explicitement a parler a un humain (filet de securite). */
-    public boolean estDemandeHumain(final String message) {
-        if (message == null || message.isBlank()) {
-            return false;
-        }
-        final String normalise = normaliser(message);
-        return MARQUEURS_HUMAIN.stream().anyMatch(normalise::contains);
-    }
-
-    /** Vrai si le message est une salutation, un remerciement ou une politesse. */
-    public boolean estRemerciementOuSalutation(final String message) {
-        if (message == null || message.isBlank() || message.length() > LONGUEUR_MAX_CONFIRMATION) {
-            return false;
-        }
-        if (EMOJIS_POLITESSE.stream().anyMatch(message::contains)) {
-            return true;
-        }
-        final String normalise = normaliser(message);
-        return MARQUEURS_SOCIAUX.stream().anyMatch(normalise::contains);
-    }
-
-    /** Reponse de politesse apres une commande confirmee : breve, sans recapitulatif. */
-    public String reponsePolie() {
-        return "Avec plaisir 🐟 Merci pour votre confiance ! L'equipe vous confirme tres vite.";
-    }
-
-    /** Vrai si le message indique explicitement une quantite (chiffre ou mot de quantite). */
-    private static boolean messageIndiqueQuantite(final String message) {
-        final String normalise = normaliser(message);
-        if (normalise.matches(".*\\d.*")) {
-            return true;
-        }
-        return Arrays.stream(normalise.split(" "))
-                .anyMatch(MOTS_QUANTITE::contains);
-    }
-
     private static boolean nouvelleCommande(final EtatCommande etat, final Intention intention,
                                             final LocalDate dateExtraite) {
         return etat.estEnregistree()
@@ -277,16 +174,14 @@ public class MemoireCommande {
     }
 
     private static List<LigneEtatCommande> fusionnerLigne(final List<LigneEtatCommande> lignes,
-                                                          final ProduitIa produit,
-                                                          final boolean ajout,
-                                                          final boolean quantiteExplicite) {
+                                                          final ProduitIa produit) {
         if (produit == null) {
             return lignes;
         }
         final int quantite = Math.max(produit.quantite(), 0);
         final OptionalInt position = position(lignes, produit.nom());
         if (position.isEmpty()) {
-            if (normaliser(produit.nom()).isBlank() || quantite <= 0 || !quantiteExplicite) {
+            if (normaliser(produit.nom()).isBlank() || quantite <= 0) {
                 return lignes;
             }
             final List<LigneEtatCommande> completees = new ArrayList<>(lignes);
@@ -295,14 +190,7 @@ public class MemoireCommande {
         }
         final int index = position.getAsInt();
         final LigneEtatCommande existante = lignes.get(index);
-        final int nouvelleQuantite;
-        if (quantite <= 0) {
-            nouvelleQuantite = existante.quantite();
-        } else if (ajout && existante.quantite() > 0) {
-            nouvelleQuantite = existante.quantite() + quantite;
-        } else {
-            nouvelleQuantite = quantite;
-        }
+        final int nouvelleQuantite = quantite <= 0 ? existante.quantite() : quantite;
         final List<LigneEtatCommande> misesAJour = new ArrayList<>(lignes);
         misesAJour.set(index, new LigneEtatCommande(existante.nom(), nouvelleQuantite));
         return misesAJour;
@@ -329,11 +217,6 @@ public class MemoireCommande {
             }
         }
         return OptionalInt.empty();
-    }
-
-    private static boolean contientMarqueur(final String message, final List<String> marqueurs) {
-        final String normalise = normaliser(message);
-        return marqueurs.stream().anyMatch(normalise::contains);
     }
 
     private static String valeurOuConservee(final String nouvelle, final String existante) {

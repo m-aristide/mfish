@@ -19,6 +19,7 @@ import com.mfish.erp.produit.Produit;
 import com.mfish.erp.produit.ProduitRepository;
 import com.mfish.erp.quartier.Quartier;
 import com.mfish.erp.quartier.QuartierRepository;
+import com.mfish.erp.simulateur.SimulateurMessage;
 import com.mfish.erp.simulateur.SimulateurMessageStore;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -89,12 +90,18 @@ class ScenarioMemoireConversationE2ETest {
     private static final String JSON_AUTRE = "{\"reponse\":\"Je vous ecoute.\","
             + "\"intention\":\"autre\",\"commande\":null,\"escalade\":false}";
 
+    /** Confirmation du client : l'IA marque la commande complete, ce qui declenche la sauvegarde. */
+    private static final String JSON_CONFIRMATION = "{\"reponse\":\"\",\"intention\":\"commande\","
+            + "\"commande\":{\"produits\":[],\"quartier\":null,\"adresse\":null,"
+            + "\"dateSouhaitee\":null,\"heureSouhaitee\":null,\"complet\":true},\"escalade\":false}";
+
     private static final Map<String, String> REPONSES = Map.of(
             MESSAGE_3_KG, JSON_TROIS_KG,
             MESSAGE_2_KG, JSON_DEUX_KG,
             MESSAGE_QUARTIER, JSON_QUARTIER,
             MESSAGE_DATE, JSON_DATE,
-            MESSAGE_CORRECTION, JSON_CINQ_KG);
+            MESSAGE_CORRECTION, JSON_CINQ_KG,
+            MESSAGE_CONFIRMATION, JSON_CONFIRMATION);
 
     @Autowired
     private MockMvc mockMvc;
@@ -249,9 +256,16 @@ class ScenarioMemoireConversationE2ETest {
     private String attendreReponse(final String conversationId, final int nombre) {
         await().atMost(Duration.ofSeconds(20))
                 .pollInterval(Duration.ofMillis(200))
-                .untilAsserted(() -> assertThat(messageStore.messages(conversationId))
+                .untilAsserted(() -> assertThat(reponsesTexte(conversationId))
                         .hasSize(nombre));
-        return messageStore.messages(conversationId).getLast().contenu();
+        return reponsesTexte(conversationId).getLast().contenu();
+    }
+
+    /** Reponses textuelles de l'IA ; les images produit du simulateur sont ignorees. */
+    private List<SimulateurMessage> reponsesTexte(final String conversationId) {
+        return messageStore.messages(conversationId).stream()
+                .filter(message -> message.urlImage() == null)
+                .toList();
     }
 
     private ResumeCommande attendreCommande(final String telephone) {

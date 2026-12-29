@@ -239,10 +239,10 @@ Ce document consigne les choix effectués en cas d'ambiguïté. Il est complét�
   dégrade vers un état vide au lieu de bloquer la conversation.
 
 ### 35. Fusion « jamais d'écrasement par du vide »
-- **Choix** : `MemoireCommande.fusionner` ignore les champs vides, remplace une valeur différente
-  (correction du client) et additionne la quantité quand le message contient un marqueur
-  (`ajoute`, `en plus`, `encore`...). Une correction ouvre une nouvelle commande si la date
-  diffère d'une commande déjà confirmée.
+- **Choix** : `MemoireCommande.fusionner` ignore les champs vides et remplace une valeur différente
+  (correction du client). La quantité est celle renvoyée par l'IA : c'est elle qui renvoie déjà le
+  total cumulé lorsque le client ajoute une quantité. Une correction ouvre une nouvelle commande si
+  la date diffère d'une commande déjà confirmée.
 - **Raison** : les sorties du LLM sont partielles ; sans fusion, une réponse incomplète efface
   les informations déjà collectées, ce qui provoquait les relances de l'IA.
 

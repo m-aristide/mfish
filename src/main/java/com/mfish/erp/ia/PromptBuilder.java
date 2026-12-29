@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class PromptBuilder {
 
-    public static final int MAX_MESSAGES_CONTEXTE = 10;
+    public static final int MAX_MESSAGES_CONTEXTE = 100;
 
     private final ConnaissanceService connaissanceService;
 
@@ -72,9 +72,11 @@ public class PromptBuilder {
                 .append("\"quartier\":\"...|null\",\"adresse\":\"...|null\",\"dateSouhaitee\":\"YYYY-MM-DD|null\",")
                 .append("\"heureSouhaitee\":\"...|null\",\"complet\":false},\"escalade\":false}\n")
                 .append("Le prix est toujours lu en base, ne l'invente jamais. ")
-                .append("complet vaut true des que la quantite, le quartier, la date et l'heureSouhaitee de livraison ")
-                .append("sont connus. L'adresse precise est optionnelle : si le client donne ")
-                .append("un quartier sans adresse, mets adresse a null et complet a true. ")
+                .append("complet vaut true uniquement quand toutes les informations necessaires sont connues ")
+                .append("ET que le client a confirme explicitement la commande ; tant que ce n'est pas le cas, ")
+                .append("laisse complet a false et continue la discussion (demande les informations manquantes ")
+                .append("ou la confirmation). L'adresse precise est optionnelle : si le client donne ")
+                .append("un quartier sans adresse, mets adresse a null. ")
                 .append("Met escalade a true si tu ne peux pas traiter la demande ou si le client reclame.");
 
         prompt.append('\n');

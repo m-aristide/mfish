@@ -286,9 +286,9 @@ conversation en `HUMAIN` :
    suffit de **répondre** à la conversation.
 2. **Commande enregistrée** : quand le client confirme sa commande et qu'elle est enregistrée dans
    le backend, la conversation bascule en `HUMAIN` et reçoit l'étiquette `reprendre-main`.
-3. **Le client demande à parler à une personne** (« parler à un humain/agent/conseiller… »). La
-   demande est détectée de façon déterministe : l'IA n'est pas appelée, un message de mise en
-   relation est envoyé, et la conversation bascule en `HUMAIN` + étiquette `reprendre-main`.
+3. **Le client demande à parler à une personne** (« parler à un humain/agent/conseiller… »). C'est
+   l'IA qui détecte la demande et renvoie `escalade: true` ; la conversation bascule alors en
+   `HUMAIN` + étiquette `reprendre-main`.
 
 ### 10.1 Configuration Chatwoot requise
 

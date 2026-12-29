@@ -12,6 +12,7 @@ import com.mfish.erp.config.ChatwootProperties;
 import com.mfish.erp.config.RetryProperties;
 import com.mfish.erp.config.RetrySupport;
 import com.mfish.erp.conversation.RegistreMessagesEmis;
+import com.mfish.erp.produit.ImageProduit;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -57,6 +58,21 @@ class ChatwootClientTest {
         assertThat(registre.consommerEcho("conv-1", "bonjour"))
                 .as("le message emis doit etre memorise pour ignorer son echo webhook")
                 .isTrue();
+    }
+
+    @Test
+    @DisplayName("doit_envoyer_une_image")
+    void doit_envoyer_une_image() {
+        server.stubFor(post(urlPathEqualTo("/api/v1/accounts/1/conversations/conv-1/messages"))
+                .willReturn(aResponse().withStatus(200)));
+        final ImageProduit image = new ImageProduit("poisson.jpg", "/produit/poisson.jpg",
+                new byte[]{1, 2, 3}, "image/jpeg");
+
+        client.envoyerImage("conv-1", image, "Voici le produit");
+
+        server.verify(postRequestedFor(urlPathEqualTo(
+                "/api/v1/accounts/1/conversations/conv-1/messages")));
+        assertThat(registre.consommerEcho("conv-1", "Voici le produit")).isTrue();
     }
 
     @Test
