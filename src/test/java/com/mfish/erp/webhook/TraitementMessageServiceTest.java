@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -21,9 +23,10 @@ import com.mfish.erp.conversation.LigneEtatCommande;
 import com.mfish.erp.conversation.MessagingPort;
 import com.mfish.erp.conversation.ModeConversation;
 import com.mfish.erp.conversation.RegistreMessagesEmis;
-import com.mfish.erp.ia.MemoireCommande;
 import com.mfish.erp.ia.OrchestrateurIa;
 import com.mfish.erp.ia.ResultatIa;
+import com.mfish.erp.produit.ImageProduit;
+import com.mfish.erp.produit.ProduitImageService;
 import com.mfish.erp.whatsapp.webhook.WhatsAppMessage;
 import com.mfish.erp.whatsapp.webhook.WhatsAppMessageRepository;
 import java.time.Clock;
@@ -60,12 +63,11 @@ class TraitementMessageServiceTest {
 
     private final RegistreMessagesEmis registre = new RegistreMessagesEmis(clock);
 
-    private final MemoireCommande memoireCommande = new MemoireCommande(clock);
-
     private TraitementMessageService service() {
         return new TraitementMessageService(conversationRepository, clientRepository,
-                orchestrateurIa, messagingPort, registre, memoireCommande,
-                new HistoriqueConversation(messageRepository), messageRepository, clock);
+                orchestrateurIa, messagingPort, registre,
+                new HistoriqueConversation(messageRepository), messageRepository,
+                new ProduitImageService(), clock);
     }
 
     private WebhookPayload entrant() {
@@ -281,11 +283,16 @@ class TraitementMessageServiceTest {
     }
 
     @Test
-    @DisplayName("doit_basculer_en_humain_sans_appeler_l_ia_sur_demande_de_parler_a_un_humain")
-    void doit_basculer_en_humain_sans_appeler_l_ia_sur_demande_de_parler_a_un_humain() {
+    @DisplayName("doit_basculer_en_humain_quand_l_ia_demande_escalade_sur_demande_de_parler_a_un_humain")
+    void doit_basculer_en_humain_quand_l_ia_demande_escalade_sur_demande_de_parler_a_un_humain() {
         when(conversationRepository.findByChatwootConversationId("conv-1")).thenReturn(Optional.empty());
         when(conversationRepository.save(any(Conversation.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
+        when(clientRepository.findByTelephone("+2250700000001"))
+                .thenReturn(Optional.of(new Client("Awa", "+2250700000001")));
+        when(orchestrateurIa.traiter(any(), any(), anyList(), anyString())).thenReturn(
+                new ResultatIa("Je vous mets en relation avec un membre de notre equipe qui va vous repondre.",
+                        true, false));
 
         service().traiter(new WebhookPayload("message_created", "evt-1", "incoming", false,
                 "Je veux parler a un humain", "conv-1", "contact", "+2250700000001", "Awa"));
@@ -296,7 +303,42 @@ class TraitementMessageServiceTest {
         verify(messagingPort).envoyerMessage("conv-1",
                 "Je vous mets en relation avec un membre de notre equipe qui va vous repondre.");
         verify(messagingPort).etiqueterConversation("conv-1", "reprendre-main");
-        verifyNoInteractions(orchestrateurIa);
+    }
+
+    @Test
+    @DisplayName("envoie_l_image_d_accueil_au_premier_message")
+    void envoie_l_image_d_accueil_au_premier_message() {
+        when(conversationRepository.findByChatwootConversationId("conv-1")).thenReturn(Optional.empty());
+        when(conversationRepository.save(any(Conversation.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(clientRepository.findByTelephone("+2250700000001"))
+                .thenReturn(Optional.of(new Client("Awa", "+2250700000001")));
+        when(orchestrateurIa.traiter(any(), any(), anyList(), anyString()))
+                .thenReturn(new ResultatIa("Bonjour Awa", false, false));
+
+        service().traiter(entrant());
+
+        final ArgumentCaptor<ImageProduit> captor = ArgumentCaptor.forClass(ImageProduit.class);
+        verify(messagingPort).envoyerImage(eq("conv-1"), captor.capture(), isNull());
+        assertThat(captor.getValue().nom()).isEqualTo("poisson.jpg");
+    }
+
+    @Test
+    @DisplayName("envoie_les_trois_images_quand_le_client_demande_des_images")
+    void envoie_les_trois_images_quand_le_client_demande_des_images() {
+        when(conversationRepository.findByChatwootConversationId("conv-1")).thenReturn(Optional.empty());
+        when(conversationRepository.save(any(Conversation.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(clientRepository.findByTelephone("+2250700000001"))
+                .thenReturn(Optional.of(new Client("Awa", "+2250700000001")));
+        when(orchestrateurIa.traiter(any(), any(), anyList(), anyString()))
+                .thenReturn(new ResultatIa("Voici nos produits", false, false));
+
+        service().traiter(new WebhookPayload("message_created", "evt-1", "incoming", false,
+                "Envoyez-moi des photos", "conv-1", "contact", "+2250700000001", "Awa"));
+
+        final ArgumentCaptor<ImageProduit> captor = ArgumentCaptor.forClass(ImageProduit.class);
+        verify(messagingPort, times(3)).envoyerImage(eq("conv-1"), captor.capture(), isNull());
+        assertThat(captor.getAllValues()).extracting(ImageProduit::nom)
+                .containsExactly("poisson.jpg", "poisson2.jpeg", "poisson3.jpeg");
     }
 }
 

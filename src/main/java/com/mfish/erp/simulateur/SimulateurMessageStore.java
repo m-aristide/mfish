@@ -26,6 +26,12 @@ public class SimulateurMessageStore {
                 .add(new SimulateurMessage(conversationId, contenu, horodatage));
     }
 
+    public void enregistrerImage(final String conversationId, final String legende,
+                                 final String urlImage, final Instant horodatage) {
+        parConversation.computeIfAbsent(conversationId, ignored -> new CopyOnWriteArrayList<>())
+                .add(new SimulateurMessage(conversationId, legende, urlImage, horodatage));
+    }
+
     public List<SimulateurMessage> messages(final String conversationId) {
         final List<SimulateurMessage> messages =
                 parConversation.getOrDefault(conversationId, List.of());

@@ -29,6 +29,7 @@ import com.mfish.erp.produit.Produit;
 import com.mfish.erp.produit.ProduitRepository;
 import com.mfish.erp.quartier.Quartier;
 import com.mfish.erp.quartier.QuartierRepository;
+import com.mfish.erp.simulateur.SimulateurMessage;
 import com.mfish.erp.simulateur.SimulateurMessageStore;
 import com.mfish.erp.tournee.ArretTournee;
 import com.mfish.erp.tournee.ArretTourneeRepository;
@@ -105,7 +106,6 @@ class ScenarioCommandeTourneeE2ETest {
             "Bonjour, est-ce que vous avez du poisson silure frais ?";
     private static final String MESSAGE_COMMANDE = "Je prends 3 kilos de poisson silure frais, "
             + "livraison le 19/11/2026 a 12h a Obobogo, rue 1.234 maison 12.";
-    private static final String MESSAGE_CONFIRMATION = "oui";
 
     private static final String REPONSE_QUESTION = "{\"reponse\":\"Oui, nous avons du poisson "
             + "silure frais a 2500 FCFA le kilo.\",\"intention\":\"question\","
@@ -116,9 +116,6 @@ class ScenarioCommandeTourneeE2ETest {
             + "\"commande\":{\"produits\":[{\"nom\":\"poisson silure frais\",\"quantite\":3}],"
             + "\"quartier\":\"Obobogo\",\"adresse\":\"Rue 1.234, maison 12\","
             + "\"dateSouhaitee\":\"2026-11-19\",\"complet\":true},\"escalade\":false}";
-
-    private static final String REPONSE_CONFIRMATION =
-            "{\"reponse\":\"\",\"intention\":\"autre\",\"commande\":null,\"escalade\":false}";
 
     @Autowired
     private MockMvc mockMvc;
@@ -173,39 +170,26 @@ class ScenarioCommandeTourneeE2ETest {
     void une_conversation_cree_le_client_la_commande_puis_la_tournee() throws Exception {
         when(llmPort.generer(anyString(), anyList()))
                 .thenReturn(REPONSE_QUESTION)
-                .thenReturn(REPONSE_COMMANDE)
-                .thenReturn(REPONSE_CONFIRMATION);
+                .thenReturn(REPONSE_COMMANDE);
         // E1 : question commerciale, aucune commande creee.
         envoyerWebhookChatwoot(EVENEMENT_1, QUESTION);
         await().atMost(Duration.ofSeconds(20))
                 .pollInterval(Duration.ofMillis(200))
-                .untilAsserted(() -> assertThat(messageStore.messages(CONVERSATION_ID))
-                        .hasSize(1));
+                .untilAsserted(() -> assertThat(reponsesTexte()).hasSize(1));
         assertThat(commandeRepository.findByDateLivraisonSouhaitee(DATE_LIVRAISON)).isEmpty();
 
-        // E2 : commande explicite (produit, quantite, quartier, date) -> recapitulatif, pas encore
-        // sauvegardee : l'enregistrement attend la confirmation du client.
+        // E2 : commande explicite et complete -> enregistrement immediat de la commande, puis
+        // bascule de la conversation en HUMAIN (reprise en main par un agent).
         envoyerWebhookChatwoot(EVENEMENT_2, MESSAGE_COMMANDE);
-        await().atMost(Duration.ofSeconds(20))
-                .pollInterval(Duration.ofMillis(200))
-                .untilAsserted(() -> assertThat(messageStore.messages(CONVERSATION_ID))
-                        .hasSize(2));
-        assertThat(commandeRepository.findByDateLivraisonSouhaitee(DATE_LIVRAISON)).isEmpty();
-
-        // E2bis : confirmation du client -> enregistrement de la commande.
-        envoyerWebhookChatwoot(EVENEMENT_3, MESSAGE_CONFIRMATION);
         await().atMost(Duration.ofSeconds(20))
                 .pollInterval(Duration.ofMillis(200))
                 .untilAsserted(() -> assertThat(commandeRepository
                         .findByClientId(identifiantDuClient())).hasSize(1));
-
-        // E3 : la reponse de l'IA a bien ete envoyee au client (mode LOCAL du simulateur),
-        // puis, commande confirmee et enregistree, la conversation bascule en HUMAIN (reprise en
-        // main par un agent).
         await().atMost(Duration.ofSeconds(20))
-                .untilAsserted(() -> assertThat(messageStore.messages(CONVERSATION_ID))
-                        .hasSize(3));
+                .pollInterval(Duration.ofMillis(200))
+                .untilAsserted(() -> assertThat(reponsesTexte()).hasSize(2));
         await().atMost(Duration.ofSeconds(20))
+                .pollInterval(Duration.ofMillis(200))
                 .untilAsserted(() -> assertThat(conversationRepository
                         .findByChatwootConversationId(CONVERSATION_ID))
                         .get()
@@ -259,30 +243,23 @@ class ScenarioCommandeTourneeE2ETest {
     @DisplayName("un webhook rejoue ne cree pas de doublon de commande")
     void un_webhook_rejoue_ne_cree_pas_de_doublon() throws Exception {
         when(llmPort.generer(anyString(), anyList()))
-                .thenReturn(REPONSE_COMMANDE)
-                .thenReturn(REPONSE_CONFIRMATION);
-        envoyerWebhookChatwoot(EVENEMENT_2, MESSAGE_COMMANDE);
-        await().atMost(Duration.ofSeconds(20))
-                .pollInterval(Duration.ofMillis(200))
-                .untilAsserted(() -> assertThat(messageStore.messages(CONVERSATION_ID))
-                        .hasSize(1));
+                .thenReturn(REPONSE_COMMANDE);
 
-        // Confirmation du client -> enregistrement de la commande.
-        envoyerWebhookChatwoot(EVENEMENT_3, MESSAGE_CONFIRMATION);
+        // Commande complete -> enregistrement immediat de la commande.
+        envoyerWebhookChatwoot(EVENEMENT_2, MESSAGE_COMMANDE);
         await().atMost(Duration.ofSeconds(20))
                 .pollInterval(Duration.ofMillis(200))
                 .untilAsserted(() -> assertThat(commandeRepository
                         .findByClientId(identifiantDuClient())).hasSize(1));
         await().atMost(Duration.ofSeconds(20))
                 .pollInterval(Duration.ofMillis(200))
-                .untilAsserted(() -> assertThat(messageStore.messages(CONVERSATION_ID))
-                        .hasSize(2));
+                .untilAsserted(() -> assertThat(reponsesTexte()).hasSize(1));
 
         // Rejeu du meme evenement : idempotence, aucun doublon de commande ni de message.
         envoyerWebhookChatwoot(EVENEMENT_2, MESSAGE_COMMANDE);
 
         assertThat(commandeRepository.findByClientId(identifiantDuClient())).hasSize(1);
-        assertThat(messageStore.messages(CONVERSATION_ID)).hasSize(2);
+        assertThat(reponsesTexte()).hasSize(1);
         assertThat(evenementTraiteRepository.findById(EVENEMENT_2)).isPresent();
     }
 
@@ -313,6 +290,13 @@ class ScenarioCommandeTourneeE2ETest {
 
     private UUID identifiantDuClient() {
         return clientRepository.findByTelephone(TELEPHONE).orElseThrow().getId();
+    }
+
+    /** Reponses textuelles de l'IA ; les images produit du simulateur sont ignorees. */
+    private List<SimulateurMessage> reponsesTexte() {
+        return messageStore.messages(CONVERSATION_ID).stream()
+                .filter(message -> message.urlImage() == null)
+                .toList();
     }
 
     private void creerLesFixtures() {

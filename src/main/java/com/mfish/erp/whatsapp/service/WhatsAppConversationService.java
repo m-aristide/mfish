@@ -10,6 +10,8 @@ import com.mfish.erp.conversation.HistoriqueConversation;
 import com.mfish.erp.conversation.ModeConversation;
 import com.mfish.erp.ia.OrchestrateurIa;
 import com.mfish.erp.ia.ResultatIa;
+import com.mfish.erp.produit.ImageProduit;
+import com.mfish.erp.produit.ProduitImageService;
 import com.mfish.erp.whatsapp.Masquage;
 import com.mfish.erp.whatsapp.client.WhatsAppPort;
 import com.mfish.erp.whatsapp.metrics.WhatsAppMetrics;
@@ -48,6 +50,7 @@ public class WhatsAppConversationService {
     private final WhatsAppMessageRepository messageRepository;
     private final HistoriqueConversation historiqueConversation;
     private final WhatsAppMetrics metrics;
+    private final ProduitImageService produitImageService;
     private final Clock clock;
 
     /** Verrous par telephone : traitement sequentiel des messages d'un meme client. */
@@ -60,6 +63,7 @@ public class WhatsAppConversationService {
                                        final WhatsAppMessageRepository messageRepository,
                                        final HistoriqueConversation historiqueConversation,
                                        final WhatsAppMetrics metrics,
+                                       final ProduitImageService produitImageService,
                                        final Clock clock) {
         this.clientRepository = clientRepository;
         this.conversationRepository = conversationRepository;
@@ -68,6 +72,7 @@ public class WhatsAppConversationService {
         this.messageRepository = messageRepository;
         this.historiqueConversation = historiqueConversation;
         this.metrics = metrics;
+        this.produitImageService = produitImageService;
         this.clock = clock;
     }
 
@@ -104,6 +109,7 @@ public class WhatsAppConversationService {
         }
 
         final Client client = trouverOuCreerClient(telephone, message.nomContact());
+        final boolean premiereFois = conversationRepository.findByTelephone(telephone).isEmpty();
         final Conversation conversation = trouverOuCreer(telephone, client);
         conversation.setDerniereActivite(clock.instant());
         conversationRepository.save(conversation);
@@ -115,7 +121,7 @@ public class WhatsAppConversationService {
                     Masquage.telephone(telephone));
             return;
         }
-        repondreParIa(client, conversation, telephone, texte, message.wamid());
+        repondreParIa(client, conversation, telephone, texte, message.wamid(), premiereFois);
     }
 
     /** Envoie un template proactif uniquement si le client est joignable et n'a pas fait opposition. */
@@ -145,7 +151,7 @@ public class WhatsAppConversationService {
 
     private void repondreParIa(final Client client, final Conversation conversation,
                                final String telephone, final String texte,
-                               final String wamidEntrant) {
+                               final String wamidEntrant, final boolean premiereFois) {
         try {
             final EtatCommande etatCourant =
                     EtatCommandeJson.depuisJson(conversation.getEtatCommandeJson());
@@ -161,6 +167,7 @@ public class WhatsAppConversationService {
             final String wamid = whatsAppPort.envoyerTexte(telephone, resultat.reponseAuClient());
             messageRepository.save(messageSortant(telephone, wamid, resultat.reponseAuClient(),
                     TypeMessage.TEXTE, null));
+            envoyerImages(client, telephone, texte, premiereFois);
             if (resultat.escalade()) {
                 basculerHumain(conversation);
             }
@@ -170,6 +177,29 @@ public class WhatsAppConversationService {
             metrics.incrementerEchecs();
             basculerHumain(conversation);
         }
+    }
+
+    /** Envoie les images produit accompagnees a la reponse (best-effort, sans escalade). */
+    private void envoyerImages(final Client client, final String telephone, final String texte,
+                               final boolean premiereFois) {
+        if (!client.isContactable()) {
+            return;
+        }
+        for (final ImageProduit image : produitImageService.imagesARepondre(texte, premiereFois)) {
+            try {
+                final String wamid = whatsAppPort.envoyerImage(telephone, image, null);
+                messageRepository.save(messageImage(telephone, wamid));
+            } catch (Exception e) {
+                LOG.warn("Echec de l'envoi de l'image produit {} pour {} : {} - {}",
+                        image.nom(), Masquage.telephone(telephone),
+                        e.getClass().getSimpleName(), e.getMessage());
+            }
+        }
+    }
+
+    private WhatsAppMessage messageImage(final String telephone, final String wamid) {
+        return new WhatsAppMessage(wamid, DirectionMessage.SORTANT, telephone, TypeMessage.IMAGE,
+                null, StatutMessage.ENVOYE, null, null);
     }
 
     private void marquerLu(final String telephone, final String wamid) {

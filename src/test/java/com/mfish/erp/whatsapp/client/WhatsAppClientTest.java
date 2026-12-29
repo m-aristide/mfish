@@ -14,6 +14,7 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.mfish.erp.config.RetryProperties;
+import com.mfish.erp.produit.ImageProduit;
 import com.mfish.erp.whatsapp.config.WhatsAppProperties;
 import com.mfish.erp.whatsapp.metrics.WhatsAppMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -55,6 +56,25 @@ class WhatsAppClientTest {
                         .withBody("{\"messages\":[{\"id\":\"wamid.1\"}]}")));
 
         assertThat(client.envoyerTexte("+2250700000001", "bonjour")).isEqualTo("wamid.1");
+    }
+
+    @Test
+    @DisplayName("doit_televerser_et_envoyer_une_image")
+    void doit_televerser_et_envoyer_une_image() {
+        server.stubFor(post(urlEqualTo("/v21.0/123456789/media"))
+                .willReturn(aResponse().withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"id\":\"media-id-1\"}")));
+        server.stubFor(post(urlEqualTo(CHEMIN))
+                .willReturn(aResponse().withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"messages\":[{\"id\":\"wamid.image\"}]}")));
+        final ImageProduit image = new ImageProduit("poisson.jpg", "/produit/poisson.jpg",
+                new byte[]{1, 2, 3}, "image/jpeg");
+
+        assertThat(client.envoyerImage("+2250700000001", image, null)).isEqualTo("wamid.image");
+        server.verify(postRequestedFor(urlEqualTo("/v21.0/123456789/media")));
+        server.verify(postRequestedFor(urlEqualTo(CHEMIN)));
     }
 
     @Test

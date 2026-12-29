@@ -2,7 +2,9 @@ package com.mfish.erp.simulateur;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.tuple;
 
+import com.mfish.erp.produit.ImageProduit;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -30,5 +32,18 @@ class SimulateurMessagingPortTest {
     void ignore_etiquetage_sans_erreur() {
         assertThatCode(() -> messagingPort.etiqueterConversation("conv-1", "reprendre-main"))
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("enregistre une image avec son url publique")
+    void enregistre_une_image() {
+        final ImageProduit image = new ImageProduit("poisson.jpg", "/produit/poisson.jpg",
+                new byte[]{1}, "image/jpeg");
+
+        messagingPort.envoyerImage("conv-1", image, "Voici le produit");
+
+        assertThat(store.messages("conv-1"))
+                .extracting(SimulateurMessage::urlImage, SimulateurMessage::contenu)
+                .containsExactly(tuple("/produit/poisson.jpg", "Voici le produit"));
     }
 }

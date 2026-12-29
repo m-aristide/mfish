@@ -4,14 +4,20 @@ import com.mfish.erp.config.ChatwootProperties;
 import com.mfish.erp.config.RetrySupport;
 import com.mfish.erp.conversation.MessagingPort;
 import com.mfish.erp.conversation.RegistreMessagesEmis;
+import com.mfish.erp.produit.ImageProduit;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 
 /**
@@ -63,6 +69,39 @@ public class ChatwootClient implements MessagingPort {
                     .toBodilessEntity());
         } catch (RuntimeException e) {
             registreMessagesEmis.oublier(chatwootConversationId, contenu);
+            throw e;
+        }
+    }
+
+    @Override
+    public void envoyerImage(final String chatwootConversationId, final ImageProduit image,
+                             final String legende) {
+        LOG.info("Envoi d'une image Chatwoot (conversation {})", chatwootConversationId);
+        registreMessagesEmis.enregistrer(chatwootConversationId, legende);
+        try {
+            retrySupport.executer(properties.retry(), () -> {
+                final HttpHeaders enteteFichier = new HttpHeaders();
+                enteteFichier.setContentType(MediaType.parseMediaType(image.typeMime()));
+                final ByteArrayResource fichier = new ByteArrayResource(image.contenu()) {
+                    @Override
+                    public String getFilename() {
+                        return image.nom();
+                    }
+                };
+                final MultiValueMap<String, Object> corps = new LinkedMultiValueMap<>();
+                corps.add("content", legende == null ? "" : legende);
+                corps.add("message_type", "outgoing");
+                corps.add("attachments[]", new HttpEntity<>(fichier, enteteFichier));
+                restClient.post()
+                        .uri("/api/v1/accounts/{accountId}/conversations/{conversationId}/messages",
+                                properties.accountId(), chatwootConversationId)
+                        .contentType(MediaType.MULTIPART_FORM_DATA)
+                        .body(corps)
+                        .retrieve()
+                        .toBodilessEntity();
+            });
+        } catch (RuntimeException e) {
+            registreMessagesEmis.oublier(chatwootConversationId, legende);
             throw e;
         }
     }

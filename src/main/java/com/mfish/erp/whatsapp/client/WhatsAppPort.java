@@ -1,5 +1,6 @@
 package com.mfish.erp.whatsapp.client;
 
+import com.mfish.erp.produit.ImageProduit;
 import java.util.List;
 
 /**
@@ -10,6 +11,9 @@ public interface WhatsAppPort {
 
     /** Envoie un message texte libre (decoupe automatiquement si necessaire). Retourne le wamid. */
     String envoyerTexte(String telephone, String contenu);
+
+    /** Envoie une image produit (televersee puis envoyee). Retourne le wamid. */
+    String envoyerImage(String telephone, ImageProduit image, String legende);
 
     /** Envoie un template (obligatoire hors fenetre de 24 h). Retourne le wamid. */
     String envoyerTemplate(String telephone, String nom, String langue, List<String> variablesCorps);

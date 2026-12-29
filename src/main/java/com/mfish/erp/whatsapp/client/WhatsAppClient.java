@@ -1,6 +1,7 @@
 package com.mfish.erp.whatsapp.client;
 
 import com.mfish.erp.config.RetryProperties;
+import com.mfish.erp.produit.ImageProduit;
 import com.mfish.erp.whatsapp.Masquage;
 import com.mfish.erp.whatsapp.config.WhatsAppProperties;
 import com.mfish.erp.whatsapp.metrics.WhatsAppMetrics;
@@ -12,9 +13,13 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -55,6 +60,14 @@ public class WhatsAppClient implements WhatsAppPort {
             dernier = poster(requeteTexte(telephone, morceau), operation);
         }
         return dernier;
+    }
+
+    @Override
+    public String envoyerImage(final String telephone, final ImageProduit image,
+                               final String legende) {
+        final String mediaId = televerserMedia(image);
+        return poster(requeteImage(telephone, mediaId, legende),
+                "Envoi image vers " + Masquage.telephone(telephone));
     }
 
     @Override
@@ -160,6 +173,48 @@ public class WhatsAppClient implements WhatsAppPort {
         final Map<String, Object> corps = baseCorps(telephone);
         corps.put("type", "text");
         corps.put("text", Map.of("body", contenu));
+        return corps;
+    }
+
+    private String televerserMedia(final ImageProduit image) {
+        validerMedia(image.contenu(), image.typeMime());
+        final HttpHeaders enteteFichier = new HttpHeaders();
+        enteteFichier.setContentType(MediaType.parseMediaType(image.typeMime()));
+        final ByteArrayResource fichier = new ByteArrayResource(image.contenu()) {
+            @Override
+            public String getFilename() {
+                return image.nom();
+            }
+        };
+        final MultiValueMap<String, Object> corps = new LinkedMultiValueMap<>();
+        corps.add("messaging_product", "whatsapp");
+        corps.add("file", new HttpEntity<>(fichier, enteteFichier));
+        corps.add("type", image.typeMime());
+
+        final MediaUpload reponse = executerAvecRetry(() -> restClient.post()
+                .uri("/{version}/{phoneNumberId}/media",
+                        properties.apiVersion(), properties.phoneNumberId())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.accessToken())
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(corps)
+                .retrieve()
+                .body(MediaUpload.class), "Televersement media " + image.nom());
+        if (reponse == null || reponse.id() == null || reponse.id().isBlank()) {
+            throw new WhatsAppException("Reponse de televersement media WhatsApp invalide");
+        }
+        return reponse.id();
+    }
+
+    private Map<String, Object> requeteImage(final String telephone, final String mediaId,
+                                             final String legende) {
+        final Map<String, Object> image = new LinkedHashMap<>();
+        image.put("id", mediaId);
+        if (legende != null && !legende.isBlank()) {
+            image.put("caption", legende);
+        }
+        final Map<String, Object> corps = baseCorps(telephone);
+        corps.put("type", "image");
+        corps.put("image", image);
         return corps;
     }
 
@@ -306,6 +361,9 @@ public class WhatsAppClient implements WhatsAppPort {
     }
 
     record MediaMeta(String url, String mimeType, String id) {
+    }
+
+    record MediaUpload(String id) {
     }
 }
 

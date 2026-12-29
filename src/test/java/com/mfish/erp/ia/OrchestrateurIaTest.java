@@ -103,10 +103,25 @@ class OrchestrateurIaTest {
     private static String commandeJson(final String reponse, final String produit,
                                        final String quantite, final String quartier,
                                        final String date, final String intention) {
+        return commandeJson(reponse, produit, quantite, quartier, date, intention, true);
+    }
+
+    private static String commandeJson(final String reponse, final String produit,
+                                       final String quantite, final String quartier,
+                                       final String date, final String intention,
+                                       final boolean complet) {
         return "{\"reponse\":\"" + reponse + "\",\"intention\":\"" + intention + "\","
                 + "\"commande\":{\"produits\":[{\"nom\":" + produit + ",\"quantite\":"
                 + quantite + "}],\"quartier\":" + quartier + ",\"adresse\":null,"
-                + "\"dateSouhaitee\":" + date + ",\"complet\":true},\"escalade\":false}";
+                + "\"dateSouhaitee\":" + date + ",\"complet\":" + complet + "},\"escalade\":false}";
+    }
+
+    /** Reponse IA marquant la commande comme complete et confirmee (autorise l'enregistrement). */
+    private static String confirmation() {
+        return "{\"reponse\":\"\",\"intention\":\"commande\","
+                + "\"commande\":{\"produits\":[],\"quartier\":null,\"adresse\":null,"
+                + "\"dateSouhaitee\":null,\"heureSouhaitee\":null,\"complet\":true},"
+                + "\"escalade\":false}";
     }
 
     private static String commandeNull() {
@@ -120,7 +135,7 @@ class OrchestrateurIaTest {
         final EtatCommande memoire = new EtatCommande(
                 List.of(new LigneEtatCommande("Attieke", 2)), "Cocody", null, DATE_LIVRAISON,
                 null, StatutEtatCommande.A_CONFIRMER);
-        when(llmPort.generer(anyString(), anyList())).thenReturn(commandeNull());
+        when(llmPort.generer(anyString(), anyList())).thenReturn(confirmation());
 
         final ResultatIa resultat = orchestrateur().traiter(client(), memoire, List.of(), "oui");
 
@@ -140,7 +155,7 @@ class OrchestrateurIaTest {
     void doit_presenter_le_recapitulatif_quand_complet_sans_confirmation() {
         catalogue();
         when(llmPort.generer(anyString(), anyList())).thenReturn(commandeJson(
-                "\"Attieke\"", "2", "\"Cocody\"", "\"2026-11-19\"", "commande"));
+                "", "\"Attieke\"", "2", "\"Cocody\"", "\"2026-11-19\"", "commande", false));
 
         final ResultatIa resultat =
                 orchestrateur().traiter(client(), List.of(), "2 attieke a Cocody");
@@ -159,7 +174,7 @@ class OrchestrateurIaTest {
                 List.of(new LigneEtatCommande("Attieke", 3)), "Cocody", null, null, null,
                 StatutEtatCommande.EN_COURS);
         when(llmPort.generer(anyString(), anyList())).thenReturn(commandeJson(
-                "null", "0", "null", "\"2026-11-19\"", "commande"));
+                "", "null", "0", "null", "\"2026-11-19\"", "commande", false));
 
         final ResultatIa resultat =
                 orchestrateur().traiter(client(), memoire, List.of(), "le 19/11/2026");
@@ -176,7 +191,7 @@ class OrchestrateurIaTest {
     void doit_ne_demander_que_les_informations_encore_manquantes() {
         catalogue();
         when(llmPort.generer(anyString(), anyList())).thenReturn(commandeJson(
-                "\"Attieke\"", "3", "null", "null", "commande"));
+                "", "\"Attieke\"", "3", "null", "null", "commande", false));
 
         final ResultatIa resultat = orchestrateur().traiter(client(), List.of(), "3 attieke");
 
@@ -197,7 +212,7 @@ class OrchestrateurIaTest {
         catalogue();
         when(llmPort.generer(anyString(), anyList())).thenReturn(commandeJson(
                 "4 kg font 10 000 FCFA (2 500 FCFA/kg), plus 1 000 FCFA de livraison. Quel est votre quartier ?",
-                "\"Attieke\"", "4", "null", "null", "commande"));
+                "\"Attieke\"", "4", "null", "null", "commande", false));
 
         final ResultatIa resultat =
                 orchestrateur().traiter(client(), List.of(), "Je veux 4 kilo, ca fait combien ?");
@@ -215,7 +230,7 @@ class OrchestrateurIaTest {
                 List.of(new LigneEtatCommande("Attieke", 3)), "Cocody", null, null, null,
                 StatutEtatCommande.EN_COURS);
         when(llmPort.generer(anyString(), anyList())).thenReturn(commandeJson(
-                "\"Attieke\"", "5", "null", "\"2026-11-19\"", "modification"));
+                "", "\"Attieke\"", "5", "null", "\"2026-11-19\"", "modification", false));
 
         final ResultatIa resultat =
                 orchestrateur().traiter(client(), memoire, List.of(), "non, mettez 5 kilos");
@@ -233,7 +248,7 @@ class OrchestrateurIaTest {
                 List.of(new LigneEtatCommande("Attieke", 3)), null, null, null, null,
                 StatutEtatCommande.EN_COURS);
         when(llmPort.generer(anyString(), anyList())).thenReturn(commandeJson(
-                "\"Attieke\"", "1", "null", "null", "modification"));
+                "", "\"Attieke\"", "4", "null", "null", "modification", false));
 
         final ResultatIa resultat =
                 orchestrateur().traiter(client(), memoire, List.of(), "ajoute 1 kilo");
@@ -249,7 +264,9 @@ class OrchestrateurIaTest {
         final EtatCommande enregistree = new EtatCommande(
                 List.of(new LigneEtatCommande("Attieke", 3)), "Cocody", null, DATE_LIVRAISON,
                 null, StatutEtatCommande.ENREGISTREE);
-        when(llmPort.generer(anyString(), anyList())).thenReturn(commandeNull());
+        when(llmPort.generer(anyString(), anyList())).thenReturn(
+                "{\"reponse\":\"Merci pour votre confiance 🐟\",\"intention\":\"autre\","
+                        + "\"commande\":null,\"escalade\":false}");
 
         final ResultatIa resultat =
                 orchestrateur().traiter(client(), enregistree, List.of(), "Merci");
@@ -287,7 +304,7 @@ class OrchestrateurIaTest {
         when(geocodingPort.geocoder(anyString()))
                 .thenReturn(Optional.of(new Coordonnees(3.8667, 11.5167)));
         when(quartierRepository.save(any(Quartier.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(llmPort.generer(anyString(), anyList())).thenReturn(commandeNull());
+        when(llmPort.generer(anyString(), anyList())).thenReturn(confirmation());
 
         final ResultatIa resultat = orchestrateur().traiter(client(), memoire, List.of(), "oui");
 
@@ -311,7 +328,7 @@ class OrchestrateurIaTest {
                 DATE_LIVRAISON, null, StatutEtatCommande.A_CONFIRMER);
         when(geocodingPort.geocoder(anyString())).thenReturn(Optional.empty());
         when(quartierRepository.save(any(Quartier.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(llmPort.generer(anyString(), anyList())).thenReturn(commandeNull());
+        when(llmPort.generer(anyString(), anyList())).thenReturn(confirmation());
 
         final ResultatIa resultat =
                 orchestrateur().traiter(client(), memoire, List.of(), "oui");
@@ -336,7 +353,7 @@ class OrchestrateurIaTest {
         when(geocodingPort.geocoder(anyString()))
                 .thenThrow(new AppelExterneException("Google Geocoding a repondu 403 FORBIDDEN"));
         when(quartierRepository.save(any(Quartier.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(llmPort.generer(anyString(), anyList())).thenReturn(commandeNull());
+        when(llmPort.generer(anyString(), anyList())).thenReturn(confirmation());
 
         final ResultatIa resultat = orchestrateur().traiter(client(), memoire, List.of(), "oui");
 
@@ -352,7 +369,7 @@ class OrchestrateurIaTest {
         final EtatCommande memoire = new EtatCommande(
                 List.of(new LigneEtatCommande("ProduitX", 2)), "Cocody", null, DATE_LIVRAISON,
                 null, StatutEtatCommande.A_CONFIRMER);
-        when(llmPort.generer(anyString(), anyList())).thenReturn(commandeNull());
+        when(llmPort.generer(anyString(), anyList())).thenReturn(confirmation());
 
         final ResultatIa resultat = orchestrateur().traiter(client(), memoire, List.of(), "oui");
 
@@ -372,7 +389,7 @@ class OrchestrateurIaTest {
         final EtatCommande memoire = new EtatCommande(
                 List.of(new LigneEtatCommande("Attieke", 2)), "Cocody", null, DATE_LIVRAISON,
                 "13h00", StatutEtatCommande.A_CONFIRMER);
-        when(llmPort.generer(anyString(), anyList())).thenReturn(commandeNull());
+        when(llmPort.generer(anyString(), anyList())).thenReturn(confirmation());
 
         final ResultatIa resultat = orchestrateur().traiter(client(), memoire, List.of(), "oui");
 
@@ -391,15 +408,17 @@ class OrchestrateurIaTest {
                 "13h00", StatutEtatCommande.A_CONFIRMER);
         when(optimisationLivraisonService.proposer(eq(DATE_LIVRAISON), any(Coordonnees.class)))
                 .thenThrow(new IllegalStateException("optimisation impossible"));
-        when(llmPort.generer(anyString(), anyList())).thenReturn(commandeNull());
+        when(llmPort.generer(anyString(), anyList())).thenReturn(
+                commandeJson("", "null", "0", "null", "\"2026-11-19\"", "commande", false));
 
-        final ResultatIa resultat = orchestrateur().traiter(client(), memoire, List.of(), "oui");
+        final ResultatIa resultat = orchestrateur().traiter(client(), memoire, List.of(), "ok");
 
-        assertThat(resultat.commandeCreee()).isTrue();
+        assertThat(resultat.commandeCreee()).isFalse();
         assertThat(resultat.escalade()).isFalse();
         assertThat(resultat.etat().statutProposition())
                 .isEqualTo(StatutPropositionLivraison.AUCUNE);
-        verify(commandeService).creer(any(), any(), any(), any(), any(), any(), isNull());
+        assertThat(resultat.etat().estAConfirmer()).isTrue();
+        verify(commandeService, never()).creer(any(), any(), any(), any(), any(), any(), isNull());
     }
 
     @Test

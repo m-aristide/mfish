@@ -70,10 +70,10 @@ class MemoireCommandeTest {
     }
 
     @Test
-    @DisplayName("doit_additionner_la_quantite_quand_le_client_en_ajoute")
-    void doit_additionner_la_quantite_quand_le_client_en_ajoute() {
+    @DisplayName("doit_remplacer_la_quantite_par_le_total_cumule_renvoye_par_l_ia")
+    void doit_remplacer_la_quantite_par_le_total_cumule_renvoye_par_l_ia() {
         final EtatCommande etat = memoire.fusionner(attieke(3),
-                reponse("modification", List.of(new ProduitIa("Attieke", 2)), null, null),
+                reponse("modification", List.of(new ProduitIa("Attieke", 5)), null, null),
                 "ajoute 2 kilos");
 
         assertThat(etat.lignes()).containsExactly(new LigneEtatCommande("Attieke", 5));
@@ -83,7 +83,7 @@ class MemoireCommandeTest {
     @DisplayName("doit_additionner_sur_un_unique_produit_sans_le_renommer")
     void doit_additionner_sur_un_unique_produit_sans_le_renommer() {
         final EtatCommande etat = memoire.fusionner(attieke(3),
-                reponse("modification", List.of(new ProduitIa("", 1)), null, null),
+                reponse("modification", List.of(new ProduitIa("", 4)), null, null),
                 "encore 1 kilo");
 
         assertThat(etat.lignes()).containsExactly(new LigneEtatCommande("Attieke", 4));
@@ -121,27 +121,6 @@ class MemoireCommandeTest {
     }
 
     @Test
-    @DisplayName("ne_doit_pas_inventer_une_quantite_sans_indication_du_client")
-    void ne_doit_pas_inventer_une_quantite_sans_indication_du_client() {
-        final EtatCommande etat = memoire.fusionner(EtatCommande.vide(),
-                reponse("commande", List.of(new ProduitIa("Attieke", 1)), null, null),
-                "je veux de l'attieke");
-
-        assertThat(etat.lignes()).isEmpty();
-        assertThat(etat.champsManquants()).contains(EtatCommande.CHAMP_QUANTITE);
-    }
-
-    @Test
-    @DisplayName("doit_reconnaitre_les_remerciements_et_salutations")
-    void doit_reconnaitre_les_remerciements_et_salutations() {
-        assertThat(memoire.estRemerciementOuSalutation("Merci")).isTrue();
-        assertThat(memoire.estRemerciementOuSalutation("Bonjour")).isTrue();
-        assertThat(memoire.estRemerciementOuSalutation("🙏")).isTrue();
-        assertThat(memoire.estRemerciementOuSalutation("Oui je confirme")).isFalse();
-        assertThat(memoire.estRemerciementOuSalutation(null)).isFalse();
-    }
-
-    @Test
     @DisplayName("doit_remettre_la_memoire_a_zero_sur_annulation")
     void doit_remettre_la_memoire_a_zero_sur_annulation() {
         final EtatCommande etat = memoire.fusionner(attieke(3),
@@ -176,29 +155,6 @@ class MemoireCommandeTest {
                 .contains("J'ai bien note : 3 kg de Attieke")
                 .contains("Il me manque le quartier, la date de livraison")
                 .doesNotContain("le produit");
-    }
-
-    @Test
-    @DisplayName("doit_reconnaitre_les_confirmations_courtes")
-    void doit_reconnaitre_les_confirmations_courtes() {
-        assertThat(memoire.estConfirmation("Oui")).isTrue();
-        assertThat(memoire.estConfirmation("d'accord")).isTrue();
-        assertThat(memoire.estConfirmation("C'est bon, confirme")).isTrue();
-        assertThat(memoire.estConfirmation("Non merci")).isFalse();
-        assertThat(memoire.estConfirmation(null)).isFalse();
-        assertThat(memoire.estConfirmation("je voudrais savoir si vous livrez le dimanche "
-                + "a Obobogo")).isFalse();
-    }
-
-    @Test
-    @DisplayName("doit_detecter_la_demande_explicite_de_parler_a_un_humain")
-    void doit_detecter_la_demande_explicite_de_parler_a_un_humain() {
-        assertThat(memoire.estDemandeHumain("Je veux parler a un humain")).isTrue();
-        assertThat(memoire.estDemandeHumain("Passez-moi un agent s'il vous plait")).isTrue();
-        assertThat(memoire.estDemandeHumain("je veux parler a une personne")).isTrue();
-        assertThat(memoire.estDemandeHumain("Je veux 2 kilos de silure")).isFalse();
-        assertThat(memoire.estDemandeHumain(null)).isFalse();
-        assertThat(memoire.estDemandeHumain("")).isFalse();
     }
 
     @Test

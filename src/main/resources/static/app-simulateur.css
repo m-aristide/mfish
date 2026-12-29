@@ -200,6 +200,28 @@ body {
     box-shadow: none;
 }
 
+.bulle-image {
+    padding: 0.3rem;
+    background: var(--sim-entrant);
+}
+
+.bulle-image-visuel {
+    display: block;
+    max-width: 16rem;
+    max-height: 16rem;
+    width: 100%;
+    height: auto;
+    border-radius: calc(var(--sim-rayon) - 0.2rem);
+    object-fit: cover;
+}
+
+.bulle-image-legende {
+    margin: 0.3rem 0.15rem 0.15rem;
+    font-size: 0.9rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
 /* ------------------------------------------------------------------ Typing */
 .sim-typing {
     display: flex;

@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -20,6 +21,8 @@ import com.mfish.erp.conversation.HistoriqueConversation;
 import com.mfish.erp.conversation.ModeConversation;
 import com.mfish.erp.ia.OrchestrateurIa;
 import com.mfish.erp.ia.ResultatIa;
+import com.mfish.erp.produit.ImageProduit;
+import com.mfish.erp.produit.ProduitImageService;
 import com.mfish.erp.whatsapp.client.WhatsAppPort;
 import com.mfish.erp.whatsapp.metrics.WhatsAppMetrics;
 import com.mfish.erp.whatsapp.webhook.MessageEntrant;
@@ -33,6 +36,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -65,7 +69,8 @@ class WhatsAppConversationServiceTest {
     private WhatsAppConversationService service() {
         return new WhatsAppConversationService(clientRepository, conversationRepository,
                 whatsAppPort, orchestrateurIa, messageRepository,
-                new HistoriqueConversation(messageRepository), metrics, clock);
+                new HistoriqueConversation(messageRepository), metrics,
+                new ProduitImageService(), clock);
     }
 
     private MessageEntrant entrant(final String wamid) {
@@ -263,5 +268,26 @@ class WhatsAppConversationServiceTest {
         assertThat(client.isContactable()).isFalse();
         verify(whatsAppPort).envoyerTexte(eq(TELEPHONE), anyString());
         verifyNoInteractions(orchestrateurIa, conversationRepository, metrics);
+    }
+
+    @Test
+    @DisplayName("envoie_l_image_d_accueil_au_premier_contact")
+    void envoie_l_image_d_accueil_au_premier_contact() {
+        when(clientRepository.findByTelephone(TELEPHONE)).thenReturn(Optional.empty());
+        when(clientRepository.save(any(Client.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(conversationRepository.findByTelephone(TELEPHONE)).thenReturn(Optional.empty());
+        when(conversationRepository.save(any(Conversation.class))).thenAnswer(inv -> inv.getArgument(0));
+        stubHistorique();
+        when(orchestrateurIa.traiter(any(Client.class), any(), anyList(), eq("Bonjour")))
+                .thenReturn(new ResultatIa("Bonjour Awa", false, false));
+        when(whatsAppPort.envoyerTexte(TELEPHONE, "Bonjour Awa")).thenReturn("wamid-sortant");
+        when(whatsAppPort.envoyerImage(eq(TELEPHONE), any(ImageProduit.class), isNull()))
+                .thenReturn("wamid-image");
+
+        service().traiter(entrant("wamid-entrant"));
+
+        final ArgumentCaptor<ImageProduit> captor = ArgumentCaptor.forClass(ImageProduit.class);
+        verify(whatsAppPort).envoyerImage(eq(TELEPHONE), captor.capture(), isNull());
+        assertThat(captor.getValue().nom()).isEqualTo("poisson.jpg");
     }
 }
